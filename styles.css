@@ -1,0 +1,318 @@
+:root {
+  --bg: #0a0a0f;
+  --surface: #13131a;
+  --accent: #d4af37;
+  --text: #f5f1e8;
+  --muted: #8a8599;
+  --glass: rgba(255,255,255,0.06);
+  --glass-border: rgba(255,255,255,0.12);
+  --radius: 16px;
+  --font-main: 'Space Grotesk', system-ui, sans-serif;
+  --font-quote: 'Playfair Display', serif;
+  --transition: 420ms cubic-bezier(.2,.8,.2,1);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-main);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 600ms ease;
+}
+
+body {
+  position: fixed;
+  inset: 0;
+}
+
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.55) 100%);
+}
+
+.stage {
+  position: relative;
+  z-index: 2;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: clamp(16px, 3vw, 32px);
+  gap: 12px;
+}
+
+.hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-top { align-items: center; }
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.brand-mark { color: var(--accent); font-size: 16px; }
+
+.filters {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  background: var(--glass);
+  border: 1px solid var(--glass-border);
+  border-radius: 999px;
+  backdrop-filter: blur(10px);
+}
+
+.filter-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 200ms ease;
+}
+
+.filter-btn.active {
+  background: var(--accent);
+  color: #0a0a0f;
+  font-weight: 600;
+}
+
+.filter-btn:hover:not(.active) { color: var(--text); }
+
+.quote-wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  max-width: 900px;
+  margin: 0 auto;
+  width: 100%;
+  padding: 0 8px;
+  overflow: hidden;
+}
+
+.quote-text {
+  margin: 0;
+  font-family: var(--font-quote);
+  font-size: clamp(26px, 5vw, 52px);
+  line-height: 1.25;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  text-shadow: 0 2px 24px rgba(0,0,0,0.4);
+  transition: opacity var(--transition), transform var(--transition), filter var(--transition);
+}
+
+.quote-text .keyword {
+  color: var(--accent);
+  font-weight: 700;
+  font-style: italic;
+}
+
+.quote-meta {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  opacity: 0.85;
+}
+
+.quote-author {
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.quote-category {
+  font-size: 11px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud-bottom {
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.icon-btn, .reroll-btn {
+  border: 1px solid var(--glass-border);
+  background: var(--glass);
+  backdrop-filter: blur(10px);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 200ms ease;
+  font-family: inherit;
+}
+
+.icon-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+
+.reroll-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 26px;
+  border-radius: 999px;
+  font-size: 14px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.reroll-btn:hover, .icon-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.reroll-glyph {
+  font-size: 18px;
+  display: inline-block;
+  transition: transform 600ms ease;
+}
+
+.reroll-btn.spinning .reroll-glyph { transform: rotate(360deg); }
+
+.hint {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--surface);
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease, transform 240ms ease;
+  z-index: 10;
+  backdrop-filter: blur(10px);
+}
+
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* RTL rules */
+.stage[dir="rtl"] .quote-text {
+  direction: rtl;
+  text-align: center;
+}
+
+.stage[dir="rtl"] .quote-meta { direction: rtl; }
+
+/* Kinetic animation base states */
+.quote-text.is-exiting {
+  opacity: 0;
+  transform: translateY(14px) scale(0.98);
+  filter: blur(8px);
+}
+
+.quote-text.anim-blur-reveal .word {
+  opacity: 0;
+  filter: blur(12px);
+  transform: translateY(8px);
+  transition: opacity 700ms ease, filter 700ms ease, transform 700ms ease;
+}
+
+.quote-text.anim-blur-reveal.revealed .word {
+  opacity: 1;
+  filter: blur(0);
+  transform: none;
+}
+
+.quote-text.anim-rise-stagger .word {
+  opacity: 0;
+  transform: translateY(28px);
+  transition: opacity 600ms ease, transform 600ms ease;
+}
+
+.quote-text.anim-rise-stagger.revealed .word {
+  opacity: 1;
+  transform: none;
+}
+
+.quote-text.anim-typewriter-pulse .char {
+  opacity: 0;
+}
+
+.quote-text.anim-typewriter-pulse.revealed .char {
+  opacity: 1;
+  animation: pulse 1.2s ease infinite;
+}
+
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+
+.quote-text.anim-decipher .char {
+  color: var(--muted);
+  transition: color 300ms ease;
+}
+
+/* reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .quote-text, .quote-text .word, .quote-text .char {
+    transition: none !important;
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  #bg-canvas { display: none; }
+}
+
+@media (max-width: 600px) {
+  .hint { display: none; }
+  .brand-name { font-size: 11px; letter-spacing: 0.12em; }
+}

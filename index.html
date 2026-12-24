@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Quote Me // Echoes</title>
+<meta name="description" content="One profound quote at a time, each with its own visual signature." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700&family=Tajawal:wght@400;500;700&family=Cinzel:wght@400;600;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+
+  <div class="vignette" aria-hidden="true"></div>
+
+  <main id="stage" class="stage" dir="ltr">
+    <header class="hud hud-top">
+      <div class="brand">
+        <span class="brand-mark">◈</span>
+        <span class="brand-name">Quote Me // Echoes</span>
+      </div>
+      <div class="filters" role="group" aria-label="Language filter">
+        <button class="filter-btn active" data-filter="all" type="button">ALL</button>
+        <button class="filter-btn" data-filter="ar" type="button">AR</button>
+        <button class="filter-btn" data-filter="en" type="button">EN</button>
+      </div>
+    </header>
+
+    <section class="quote-wrap" id="quote-wrap" aria-live="polite">
+      <blockquote id="quote-text" class="quote-text"></blockquote>
+      <div class="quote-meta">
+        <span id="quote-author" class="quote-author"></span>
+        <span id="quote-category" class="quote-category"></span>
+      </div>
+    </section>
+
+    <footer class="hud hud-bottom">
+      <button id="mute-btn" class="icon-btn" type="button" aria-label="Mute audio">🔊</button>
+      <button id="copy-btn" class="icon-btn" type="button" aria-label="Copy quote">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </button>
+      <button id="export-btn" class="icon-btn" type="button" aria-label="Save card">📥</button>
+      <button id="reroll-btn" class="reroll-btn" type="button" aria-label="Reroll quote">
+        <span class="reroll-glyph">⟳</span>
+        <span class="reroll-label">Reroll</span>
+      </button>
+      <span class="hint">Space · Swipe · Tap</span>
+    </footer>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="assertive"></div>
+
+  <script src="quotes.js"></script>
+  <script src="effects.js"></script>
+  <script src="audio.js"></script>
+  <script src="export.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
