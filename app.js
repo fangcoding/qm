@@ -54,28 +54,6 @@
   }
 
   // ---------- Kinetic reveal helpers ----------
-  function escapeHtml(s) { return s; } // content trusted
-
-  function splitWordsWithHtml(html) {
-    // Split into words preserving tags. We'll parse tags.
-    // Simple approach: use DOM.
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    const nodes = [];
-    function walk(node) {
-      if (node.nodeType === Node.TEXT_NODE) {
-        const parts = node.textContent.split(/(\s+)/);
-        parts.forEach(p => { if (p) nodes.push({ type: 'text', value: p }); });
-      } else if (node.nodeType === Node.ELEMENT_NODE) {
-        const clone = node.cloneNode(true);
-        // treat element as a word-chunk if it contains no spaces? We'll wrap whole element as one token
-        nodes.push({ type: 'el', value: clone.outerHTML });
-      }
-    }
-    tmp.childNodes.forEach(walk);
-    return nodes;
-  }
-
   function wrapWords(root) {
     // Wrap each whitespace-separated word in text nodes with <span class="word">,
     // preserving element nodes (e.g. <span class="keyword">) intact.
