@@ -1,4 +1,4 @@
-# Quote
+# Quote Me
 
 A zero-cost static web app that displays **one deeply profound quote at a time**. Every Reroll transforms the entire experience — palette, typography, keyword emphasis, kinetic entrance, and a procedural canvas background.
 
@@ -36,3 +36,6 @@ npx serve .
 
 ## Phase 3
 Ready for hosting on GitHub Pages / Cloudflare Pages / Vercel (static, no build step).
+
+## Live URL
+https://fangcoding.github.io/qm/
