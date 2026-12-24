@@ -63,11 +63,20 @@
     'geometric-void':() => { tone(196, 0.4, 'square', 0.06); tone(294, 0.5, 'square', 0.04, 0.06); }
   };
 
-  function playReroll(effect) {
+  function hash(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return h; }
+  function playReroll(q) {
+    const effect = (q && q.theme && q.theme.canvasEffect) ? q.theme.canvasEffect : (q || 'cosmic-dust');
     unlock();
-    noise(0.25, 0.06);
+    const h = hash((q && q.id) ? q.id : String(effect));
+    noise(0.2 + (h%5)*0.04, 0.05 + (h%4)*0.02);
     const cue = cueMap[effect] || cueMap['cosmic-dust'];
-    setTimeout(() => { if (!muted) cue(); }, 120);
+    const baseFreq = 180 + (h % 420);
+    setTimeout(() => {
+      if (muted) return;
+      cue();
+      tone(baseFreq, 0.3 + (h%3)*0.1, (h%2)?'triangle':'sine', 0.07, 0.0);
+      tone(baseFreq*1.5, 0.4, 'sine', 0.04, 0.08);
+    }, 120);
   }
 
   function playReveal() {

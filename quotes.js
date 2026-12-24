@@ -1,185 +1,50 @@
-// Starter dataset: 12 native, original quotes (6 Arabic, 6 English).
-// Each quote carries its own visual signature.
-
 window.QUOTES = [
-  {
-    id: "ar-01",
-    lang: "ar",
-    text: "السكوت ليس غياباً، بل هو <span class=\"keyword\">المكان</span> الذي تلتقي فيه الكلمات بال<span class=\"keyword\">حقيقة</span>.",
-    author: "— نورا الحكيم",
-    category: "فلسفة",
-    theme: {
-      palette: { bg: "#0b0f1a", surface: "#131a2b", accent: "#d4af37" },
-      fontStyle: "arAmiri",
-      canvasEffect: "aurora-pulse",
-      textAnimation: "blur-reveal"
-    }
-  },
-  {
-    id: "ar-02",
-    lang: "ar",
-    text: "لا تطلب من <span class=\"keyword\">الظلام</span> أن يضيء، بل كن أنت <span class=\"keyword\">الشعلة</span>.",
-    author: "— كاتب مجهول",
-    category: "وجودية",
-    theme: {
-      palette: { bg: "#1a0b0b", surface: "#2b1313", accent: "#ff6b4a" },
-      fontStyle: "arCairo",
-      canvasEffect: "embers",
-      textAnimation: "rise-stagger"
-    }
-  },
-  {
-    id: "ar-03",
-    lang: "ar",
-    text: "<span class=\"keyword\">الخوف</span> هو الجسر الذي يربط بين ما نحن عليه وما يمكن أن <span class=\"keyword\">نكون</span>.",
-    author: "— س. ميرا",
-    category: "نفس",
-    theme: {
-      palette: { bg: "#0a1016", surface: "#0f1a24", accent: "#4fd1c5" },
-      fontStyle: "arTajawal",
-      canvasEffect: "cosmic-dust",
-      textAnimation: "decipher"
-    }
-  },
-  {
-    id: "ar-04",
-    lang: "ar",
-    text: "الزمن لا يمر، بل <span class=\"keyword\">نحن</span> من نمر خلاله.",
-    author: "— ل. الحارثي",
-    category: "زمن",
-    theme: {
-      palette: { bg: "#120a1a", surface: "#1e1029", accent: "#b794f4" },
-      fontStyle: "arAmiri",
-      canvasEffect: "geometric-void",
-      textAnimation: "typewriter-pulse"
-    }
-  },
-  {
-    id: "ar-05",
-    lang: "ar",
-    text: "الوجع ليس <span class=\"keyword\">عدواً</span>، بل <span class=\"keyword\">معلماً</span> يتحدث بلغة الأعصاب.",
-    author: "— ط. القاسم",
-    category: "ألم",
-    theme: {
-      palette: { bg: "#14100a", surface: "#221b10", accent: "#f6ad55" },
-      fontStyle: "arCairo",
-      canvasEffect: "embers",
-      textAnimation: "blur-reveal"
-    }
-  },
-  {
-    id: "ar-06",
-    lang: "ar",
-    text: "<span class=\"keyword\">الحرية</span> تبدأ حيث تنتهي <span class=\"keyword\">الرغبة</span> في إرضاء الآخرين.",
-    author: "— م. اليامي",
-    category: "حرية",
-    theme: {
-      palette: { bg: "#0a1410", surface: "#0f221a", accent: "#68d391" },
-      fontStyle: "arTajawal",
-      canvasEffect: "aurora-pulse",
-      textAnimation: "rise-stagger"
-    }
-  },
-  {
-    id: "en-01",
-    lang: "en",
-    text: "We do not fear the <span class=\"keyword\">dark</span>; we fear what the dark <span class=\"keyword\">reveals</span> about us.",
-    author: "— E. Vane",
-    category: "Existential",
-    theme: {
-      palette: { bg: "#0a0a0f", surface: "#13131a", accent: "#e2e8f0" },
-      fontStyle: "enCinzel",
-      canvasEffect: "cosmic-dust",
-      textAnimation: "blur-reveal"
-    }
-  },
-  {
-    id: "en-02",
-    lang: "en",
-    text: "Every <span class=\"keyword\">silence</span> is a conversation we refused to <span class=\"keyword\">have</span>.",
-    author: "— R. Cole",
-    category: "Language",
-    theme: {
-      palette: { bg: "#0f0a1a", surface: "#1a1029", accent: "#d6bcfa" },
-      fontStyle: "enPlayfair",
-      canvasEffect: "aurora-pulse",
-      textAnimation: "rise-stagger"
-    }
-  },
-  {
-    id: "en-03",
-    lang: "en",
-    text: "The <span class=\"keyword\">self</span> is not a thing you find, but a <span class=\"keyword\">fire</span> you tend.",
-    author: "— J. Mercer",
-    category: "Identity",
-    theme: {
-      palette: { bg: "#1a0e0a", surface: "#291610", accent: "#f6ad55" },
-      fontStyle: "enSpace",
-      canvasEffect: "embers",
-      textAnimation: "decipher"
-    }
-  },
-  {
-    id: "en-04",
-    lang: "en",
-    text: "<span class=\"keyword\">Truth</span> does not arrive; it is <span class=\"keyword\">excavated</span>, layer by painful layer.",
-    author: "— A. Whitfield",
-    category: "Truth",
-    theme: {
-      palette: { bg: "#0a1014", surface: "#0f1a22", accent: "#4fd1c5" },
-      fontStyle: "enCinzel",
-      canvasEffect: "geometric-void",
-      textAnimation: "typewriter-pulse"
-    }
-  },
-  {
-    id: "en-05",
-    lang: "en",
-    text: "<span class=\"keyword\">Hope</span> is the quietest form of <span class=\"keyword\">courage</span>.",
-    author: "— S. Laurent",
-    category: "Courage",
-    theme: {
-      palette: { bg: "#0a1210", surface: "#0f201a", accent: "#68d391" },
-      fontStyle: "enPlayfair",
-      canvasEffect: "cosmic-dust",
-      textAnimation: "blur-reveal"
-    }
-  },
-  {
-    id: "en-06",
-    lang: "en",
-    text: "We <span class=\"keyword\">become</span> what we repeatedly refuse to <span class=\"keyword\">examine</span>.",
-    author: "— D. Kwan",
-    category: "Reflection",
-    theme: {
-      palette: { bg: "#120a14", surface: "#1e1022", accent: "#f687b3" },
-      fontStyle: "enSpace",
-      canvasEffect: "aurora-pulse",
-      textAnimation: "rise-stagger"
-    }
-  },
-  { id: "ar-07", lang: "ar", text: "الحياة لا تطلب منك أن تكون قوياً، بل أن تكون <span class=\"keyword\">صادقاً</span>.", author: "— ي. النجار", category: "صدق", theme: { palette: { bg: "#0a1018", surface: "#101a28", accent: "#60a5fa" }, fontStyle: "arCairo", canvasEffect: "cosmic-dust", textAnimation: "blur-reveal" } },
-  { id: "ar-08", lang: "ar", text: "الصمت بعد <span class=\"keyword\">الصراخ</span> هو المكان الذي تلتقي فيه <span class=\"keyword\">الروح</span> بنفسها.", author: "— ر. الحمادي", category: "تأمل", theme: { palette: { bg: "#160a1a", surface: "#24102a", accent: "#c084fc" }, fontStyle: "arAmiri", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
-  { id: "ar-09", lang: "ar", text: "لا تخش <span class=\"keyword\">النهاية</span>، بل اخشى أن تعيش بلا <span class=\"keyword\">بداية</span>.", author: "— ك. المطيري", category: "وجودية", theme: { palette: { bg: "#1a0a0e", surface: "#2a1016", accent: "#fb7185" }, fontStyle: "arTajawal", canvasEffect: "embers", textAnimation: "decipher" } },
-  { id: "ar-10", lang: "ar", text: "الحكمة ليست معرفة الإجابات، بل <span class=\"keyword\">تحمل</span> الأسئلة.", author: "— د. السبيعي", category: "حكمة", theme: { palette: { bg: "#0a1a14", surface: "#102a1e", accent: "#34d399" }, fontStyle: "arCairo", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
-  { id: "ar-11", lang: "ar", text: "كل <span class=\"keyword\">جرح</span> هو باب، وكل باب هو <span class=\"keyword\">اختيار</span>.", author: "— ف. العتيبي", category: "ألم", theme: { palette: { bg: "#12100a", surface: "#221e10", accent: "#fbbf24" }, fontStyle: "arAmiri", canvasEffect: "embers", textAnimation: "blur-reveal" } },
-  { id: "ar-12", lang: "ar", text: "الوقت لا يشفى، بل <span class=\"keyword\">نحن</span> من نتعلم أن نعيش مع <span class=\"keyword\">الندوب</span>.", author: "— ن. الدوسري", category: "زمن", theme: { palette: { bg: "#0a0f14", surface: "#101a24", accent: "#38bdf8" }, fontStyle: "arTajawal", canvasEffect: "cosmic-dust", textAnimation: "rise-stagger" } },
-  { id: "ar-13", lang: "ar", text: "الحقيقة لا تحتاج إلى <span class=\"keyword\">دفاع</span>، بل إلى <span class=\"keyword\">شجاعة</span>.", author: "— ه. الشمري", category: "حقيقة", theme: { palette: { bg: "#140a1a", surface: "#22102a", accent: "#a78bfa" }, fontStyle: "arCairo", canvasEffect: "aurora-pulse", textAnimation: "decipher" } },
-  { id: "ar-14", lang: "ar", text: "الوحدة ليست غياب الآخرين، بل <span class=\"keyword\">حضور</span> الذات.", author: "— م. القحطاني", category: "ذات", theme: { palette: { bg: "#0a1410", surface: "#10221a", accent: "#4ade80" }, fontStyle: "arAmiri", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
-  { id: "ar-15", lang: "ar", text: "الأمل لا يضيء الظلام، بل <span class=\"keyword\">يمنعك</span> من أن تصبح جزءاً منه.", author: "— س. العنزي", category: "أمل", theme: { palette: { bg: "#1a100a", surface: "#2a1a10", accent: "#fb923c" }, fontStyle: "arTajawal", canvasEffect: "embers", textAnimation: "blur-reveal" } },
-  { id: "ar-16", lang: "ar", text: "الكلمات تموت، لكن <span class=\"keyword\">المعنى</span> يتنفس في <span class=\"keyword\">الصمت</span>.", author: "— ل. الراشد", category: "لغة", theme: { palette: { bg: "#0f0a1a", surface: "#1a102a", accent: "#e879f9" }, fontStyle: "arCairo", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
-  { id: "ar-17", lang: "ar", text: "لا تطلب <span class=\"keyword\">السماح</span> من من لم يفهم <span class=\"keyword\">صمتكم</span>.", author: "— ع. الفهد", category: "تسامح", theme: { palette: { bg: "#100a14", surface: "#1e1022", accent: "#f472b6" }, fontStyle: "arAmiri", canvasEffect: "cosmic-dust", textAnimation: "decipher" } },
-  { id: "ar-18", lang: "ar", text: "الموت ليس <span class=\"keyword\">النهاية</span>، بل <span class=\"keyword\">البداية</span> التي نخافها.", author: "— غ. الحارثي", category: "وجودية", theme: { palette: { bg: "#0a0a12", surface: "#121220", accent: "#94a3b8" }, fontStyle: "arTajawal", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
-  { id: "en-07", lang: "en", text: "We are shaped more by what we <span class=\"keyword\">refuse</span> than by what we <span class=\"keyword\">choose</span>.", author: "— L. Hart", category: "Choice", theme: { palette: { bg: "#0a1018", surface: "#101a28", accent: "#60a5fa" }, fontStyle: "enSpace", canvasEffect: "cosmic-dust", textAnimation: "blur-reveal" } },
-  { id: "en-08", lang: "en", text: "Grief is love with nowhere to <span class=\"keyword\">go</span>.", author: "— M. Solis", category: "Grief", theme: { palette: { bg: "#160a1a", surface: "#24102a", accent: "#c084fc" }, fontStyle: "enPlayfair", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
-  { id: "en-09", lang: "en", text: "The mind is a room we furnish with our <span class=\"keyword\">fears</span>.", author: "— K. Byrne", category: "Mind", theme: { palette: { bg: "#1a0a0e", surface: "#2a1016", accent: "#fb7185" }, fontStyle: "enSpace", canvasEffect: "embers", textAnimation: "decipher" } },
-  { id: "en-10", lang: "en", text: "Discipline is choosing what you want <span class=\"keyword\">most</span> over what you want <span class=\"keyword\">now</span>.", author: "— J. Roth", category: "Discipline", theme: { palette: { bg: "#0a1a14", surface: "#102a1e", accent: "#34d399" }, fontStyle: "enCinzel", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
-  { id: "en-11", lang: "en", text: "Every wound is a <span class=\"keyword\">doorway</span>, every doorway a <span class=\"keyword\">choice</span>.", author: "— F. Hale", category: "Pain", theme: { palette: { bg: "#12100a", surface: "#221e10", accent: "#fbbf24" }, fontStyle: "enPlayfair", canvasEffect: "embers", textAnimation: "blur-reveal" } },
-  { id: "en-12", lang: "en", text: "Time does not heal; we learn to live beside the <span class=\"keyword\">scars</span>.", author: "— N. Drew", category: "Time", theme: { palette: { bg: "#0a0f14", surface: "#101a24", accent: "#38bdf8" }, fontStyle: "enSpace", canvasEffect: "cosmic-dust", textAnimation: "rise-stagger" } },
-  { id: "en-13", lang: "en", text: "Truth needs no <span class=\"keyword\">defense</span>, only <span class=\"keyword\">courage</span>.", author: "— H. Vale", category: "Truth", theme: { palette: { bg: "#140a1a", surface: "#22102a", accent: "#a78bfa" }, fontStyle: "enCinzel", canvasEffect: "aurora-pulse", textAnimation: "decipher" } },
-  { id: "en-14", lang: "en", text: "Loneliness is not the absence of others, but the <span class=\"keyword\">presence</span> of self.", author: "— M. Quinn", category: "Self", theme: { palette: { bg: "#0a1410", surface: "#10221a", accent: "#4ade80" }, fontStyle: "enPlayfair", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
-  { id: "en-15", lang: "en", text: "Hope does not light the dark; it keeps you from becoming <span class=\"keyword\">part</span> of it.", author: "— S. Reed", category: "Hope", theme: { palette: { bg: "#1a100a", surface: "#2a1a10", accent: "#fb923c" }, fontStyle: "enSpace", canvasEffect: "embers", textAnimation: "blur-reveal" } },
-  { id: "en-16", lang: "en", text: "Words die, but <span class=\"keyword\">meaning</span> breathes in <span class=\"keyword\">silence</span>.", author: "— L. Marsh", category: "Language", theme: { palette: { bg: "#0f0a1a", surface: "#1a102a", accent: "#e879f9" }, fontStyle: "enCinzel", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
-  { id: "en-17", lang: "en", text: "Do not seek <span class=\"keyword\">forgiveness</span> from those who never understood your <span class=\"keyword\">silence</span>.", author: "— A. Frost", category: "Forgiveness", theme: { palette: { bg: "#100a14", surface: "#1e1022", accent: "#f472b6" }, fontStyle: "enPlayfair", canvasEffect: "cosmic-dust", textAnimation: "decipher" } },
-  { id: "en-18", lang: "en", text: "Death is not the <span class=\"keyword\">end</span>, but the beginning we <span class=\"keyword\">fear</span>.", author: "— G. Hargrove", category: "Existential", theme: { palette: { bg: "#0a0a12", surface: "#121220", accent: "#94a3b8" }, fontStyle: "enSpace", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } }
+  { id: "ar-01", lang: "ar", text: "الندوب ليست ذكرى، بل <span class=\"keyword\">مصنع</span> جديد للجلد.", author: "غير معروف", category: "تشريح", theme: { palette: { bg: "#0b0f1a", surface: "#0a0a12", accent: "#d4af37" }, fontStyle: "arAmiri", canvasEffect: "embers", textAnimation: "blur-reveal" } },
+  { id: "ar-02", lang: "ar", text: "القلب لا يكسر، بل <span class=\"keyword\">يتمدد</span> حتى يفقد شكله.", author: "غير معروف", category: "تشريح", theme: { palette: { bg: "#1a0b0b", surface: "#0e1220", accent: "#ff6b4a" }, fontStyle: "arCairo", canvasEffect: "cosmic-dust", textAnimation: "blur-reveal" } },
+  { id: "ar-03", lang: "ar", text: "العظام تتكيف مع الضغط، والروح <span class=\"keyword\">تتكيف</span> مع الخسارة.", author: "غير معروف", category: "تشريح", theme: { palette: { bg: "#0a1016", surface: "#1c0e0e", accent: "#4fd1c5" }, fontStyle: "arTajawal", canvasEffect: "aurora-pulse", textAnimation: "blur-reveal" } },
+  { id: "ar-04", lang: "ar", text: "الجوع ليس في المعدة، بل في <span class=\"keyword\">النخاع</span>.", author: "غير معروف", category: "تشريح", theme: { palette: { bg: "#120a1a", surface: "#0c1218", accent: "#b794f4" }, fontStyle: "arAmiri", canvasEffect: "geometric-void", textAnimation: "blur-reveal" } },
+  { id: "ar-05", lang: "ar", text: "التنفس هو الفاصل بين <span class=\"keyword\">البقاء</span> والانهيار.", author: "غير معروف", category: "تشريح", theme: { palette: { bg: "#14100a", surface: "#140c1c", accent: "#f6ad55" }, fontStyle: "arCairo", canvasEffect: "embers", textAnimation: "rise-stagger" } },
+  { id: "ar-06", lang: "ar", text: "العرق ليس ضعفاً، بل <span class=\"keyword\">تبريد</span>.", author: "غير معروف", category: "تشريح", theme: { palette: { bg: "#0a1410", surface: "#16120c", accent: "#68d391" }, fontStyle: "arTajawal", canvasEffect: "cosmic-dust", textAnimation: "rise-stagger" } },
+  { id: "ar-07", lang: "ar", text: "الحدود ليست جداراً، بل <span class=\"keyword\">غشاء</span> يحمي الخلايا.", author: "غير معروف", category: "حدود", theme: { palette: { bg: "#0a1018", surface: "#0c1612", accent: "#60a5fa" }, fontStyle: "arAmiri", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
+  { id: "ar-08", lang: "ar", text: "الكرامة لا تُطلب، بل <span class=\"keyword\">تُحفظ</span> كالنخاع.", author: "غير معروف", category: "كرامة", theme: { palette: { bg: "#160a1a", surface: "#0c121a", accent: "#c084fc" }, fontStyle: "arCairo", canvasEffect: "geometric-void", textAnimation: "rise-stagger" } },
+  { id: "ar-09", lang: "ar", text: "الحساب لا يُؤجل، بل <span class=\"keyword\">يُستدان</span> بالصمت.", author: "غير معروف", category: "مساءلة", theme: { palette: { bg: "#1a0a0e", surface: "#180c1c", accent: "#fb7185" }, fontStyle: "arTajawal", canvasEffect: "embers", textAnimation: "decipher" } },
+  { id: "ar-10", lang: "ar", text: "التحمل ليس صبراً، بل <span class=\"keyword\">تحمل</span> الوزن دون أن تكسر.", author: "غير معروف", category: "تحمل", theme: { palette: { bg: "#0a1a14", surface: "#1c0e10", accent: "#34d399" }, fontStyle: "arAmiri", canvasEffect: "cosmic-dust", textAnimation: "decipher" } },
+  { id: "ar-11", lang: "ar", text: "الشتاء ليس موتاً، بل <span class=\"keyword\">سكون</span> قبل الإنبات.", author: "غير معروف", category: "طبيعة", theme: { palette: { bg: "#12100a", surface: "#0c1c16", accent: "#fbbf24" }, fontStyle: "arCairo", canvasEffect: "aurora-pulse", textAnimation: "decipher" } },
+  { id: "ar-12", lang: "ar", text: "ال侵食 لا ت breaking الفجوة، بل <span class=\"keyword\">توسعها</span>.", author: "غير معروف", category: "طبيعة", theme: { palette: { bg: "#0a0f14", surface: "#14120c", accent: "#38bdf8" }, fontStyle: "arTajawal", canvasEffect: "geometric-void", textAnimation: "decipher" } },
+  { id: "ar-13", lang: "ar", text: "الصدوع في الصخر ليست فشلاً، بل <span class=\"keyword\">خريطة</span> للقوى.", author: "غير معروف", category: "طبيعة", theme: { palette: { bg: "#140a1a", surface: "#0c1016", accent: "#a78bfa" }, fontStyle: "arAmiri", canvasEffect: "embers", textAnimation: "typewriter-pulse" } },
+  { id: "ar-14", lang: "ar", text: "الجذور لا تطلب الضوء، بل <span class=\"keyword\">تمتص</span> الظلام.", author: "غير معروف", category: "طبيعة", theme: { palette: { bg: "#0a1410", surface: "#160c1c", accent: "#4ade80" }, fontStyle: "arCairo", canvasEffect: "cosmic-dust", textAnimation: "typewriter-pulse" } },
+  { id: "ar-15", lang: "ar", text: "الخطaya لا تُغفر، بل <span class=\"keyword\">تُفهم</span>.", author: "غير معروف", category: "فلسفة", theme: { palette: { bg: "#1a100a", surface: "#0c1612", accent: "#fb923c" }, fontStyle: "arTajawal", canvasEffect: "aurora-pulse", textAnimation: "typewriter-pulse" } },
+  { id: "ar-16", lang: "ar", text: "الإرادة ليست شعوراً، بل <span class=\"keyword\">قرار</span> يتكرر.", author: "غير معروف", category: "إرادة", theme: { palette: { bg: "#0f0a1a", surface: "#1c120c", accent: "#e879f9" }, fontStyle: "arAmiri", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
+  { id: "ar-17", lang: "ar", text: "الخوف ليس عدواً، بل <span class=\"keyword\">بوصلة</span>.", author: "غير معروف", category: "خوف", theme: { palette: { bg: "#100a14", surface: "#100c1c", accent: "#f472b6" }, fontStyle: "arCairo", canvasEffect: "embers", textAnimation: "blur-reveal" } },
+  { id: "ar-18", lang: "ar", text: "الوحدة ليست غياباً، بل <span class=\"keyword\">حضور</span> الذات.", author: "غير معروف", category: "ذات", theme: { palette: { bg: "#0a0a12", surface: "#120c16", accent: "#94a3b8" }, fontStyle: "arTajawal", canvasEffect: "cosmic-dust", textAnimation: "blur-reveal" } },
+  { id: "ar-19", lang: "ar", text: "الصمت بعد الصراخ هو <span class=\"keyword\">مختبر</span> الروح.", author: "غير معروف", category: "تأمل", theme: { palette: { bg: "#0e1220", surface: "#0c0c14", accent: "#f687b3" }, fontStyle: "arAmiri", canvasEffect: "aurora-pulse", textAnimation: "blur-reveal" } },
+  { id: "ar-20", lang: "ar", text: "الحقيقة لا تحتاج دفاعاً، بل <span class=\"keyword\">شجاعة</span>.", author: "غير معروف", category: "حقيقة", theme: { palette: { bg: "#1c0e0e", surface: "#101424", accent: "#63b3ed" }, fontStyle: "arCairo", canvasEffect: "geometric-void", textAnimation: "blur-reveal" } },
+  { id: "ar-21", lang: "ar", text: "الأمل لا يضيء الظلام، بل <span class=\"keyword\">يمنعك</span> من أن تصبح جزءاً منه.", author: "غير معروف", category: "أمل", theme: { palette: { bg: "#0c1218", surface: "#201010", accent: "#fbd38d" }, fontStyle: "arTajawal", canvasEffect: "embers", textAnimation: "rise-stagger" } },
+  { id: "ar-22", lang: "ar", text: "الكلمات تموت، لكن <span class=\"keyword\">المعنى</span> يتنفس في الصمت.", author: "غير معروف", category: "لغة", theme: { palette: { bg: "#140c1c", surface: "#0e141a", accent: "#9ae6b4" }, fontStyle: "arAmiri", canvasEffect: "cosmic-dust", textAnimation: "rise-stagger" } },
+  { id: "ar-23", lang: "ar", text: "الموت ليس نهاية، بل <span class=\"keyword\">بداية</span> نخافها.", author: "غير معروف", category: "وجودية", theme: { palette: { bg: "#16120c", surface: "#160e1e", accent: "#d6bcfa" }, fontStyle: "arCairo", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
+  { id: "ar-24", lang: "ar", text: "الوقت لا يشفى، بل <span class=\"keyword\">نتعلم</span> العيش مع الندوب.", author: "غير معروف", category: "زمن", theme: { palette: { bg: "#0c1612", surface: "#18140e", accent: "#fbb6ce" }, fontStyle: "arTajawal", canvasEffect: "geometric-void", textAnimation: "rise-stagger" } },
+  { id: "en-01", lang: "en", text: "Scars are not memories; they are a <span class=\"keyword\">new factory</span> for skin.", author: "Unknown", category: "anatomy", theme: { palette: { bg: "#0c121a", surface: "#0e1814", accent: "#d4af37" }, fontStyle: "enCinzel", canvasEffect: "embers", textAnimation: "decipher" } },
+  { id: "en-02", lang: "en", text: "The heart does not break; it <span class=\"keyword\">stretches</span> until it loses its shape.", author: "Unknown", category: "anatomy", theme: { palette: { bg: "#180c1c", surface: "#0e141c", accent: "#ff6b4a" }, fontStyle: "enPlayfair", canvasEffect: "cosmic-dust", textAnimation: "decipher" } },
+  { id: "en-03", lang: "en", text: "Bone adapts to pressure; the soul <span class=\"keyword\">adapts</span> to loss.", author: "Unknown", category: "anatomy", theme: { palette: { bg: "#1c0e10", surface: "#1a0e1e", accent: "#4fd1c5" }, fontStyle: "enSpace", canvasEffect: "aurora-pulse", textAnimation: "decipher" } },
+  { id: "en-04", lang: "en", text: "Hunger is not in the stomach, but in the <span class=\"keyword\">marrow</span>.", author: "Unknown", category: "anatomy", theme: { palette: { bg: "#0c1c16", surface: "#201012", accent: "#b794f4" }, fontStyle: "enCinzel", canvasEffect: "geometric-void", textAnimation: "decipher" } },
+  { id: "en-05", lang: "en", text: "Breath is the line between <span class=\"keyword\">staying</span> and collapse.", author: "Unknown", category: "anatomy", theme: { palette: { bg: "#14120c", surface: "#0e1e18", accent: "#f6ad55" }, fontStyle: "enPlayfair", canvasEffect: "embers", textAnimation: "typewriter-pulse" } },
+  { id: "en-06", lang: "en", text: "Sweat is not weakness; it is <span class=\"keyword\">cooling</span> for internal fire.", author: "Unknown", category: "anatomy", theme: { palette: { bg: "#0c1016", surface: "#16140e", accent: "#68d391" }, fontStyle: "enSpace", canvasEffect: "cosmic-dust", textAnimation: "typewriter-pulse" } },
+  { id: "en-07", lang: "en", text: "Boundaries are not walls; they are <span class=\"keyword\">membranes</span> that protect cells.", author: "Unknown", category: "boundaries", theme: { palette: { bg: "#160c1c", surface: "#0e1218", accent: "#60a5fa" }, fontStyle: "enCinzel", canvasEffect: "aurora-pulse", textAnimation: "typewriter-pulse" } },
+  { id: "en-08", lang: "en", text: "Dignity is not requested; it is <span class=\"keyword\">kept</span> like marrow.", author: "Unknown", category: "dignity", theme: { palette: { bg: "#0c1612", surface: "#180e1e", accent: "#c084fc" }, fontStyle: "enPlayfair", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
+  { id: "en-09", lang: "en", text: "Accountability is not delayed; it is <span class=\"keyword\">borrowed</span> in silence.", author: "Unknown", category: "accountability", theme: { palette: { bg: "#1c120c", surface: "#0e1814", accent: "#fb7185" }, fontStyle: "enSpace", canvasEffect: "embers", textAnimation: "blur-reveal" } },
+  { id: "en-10", lang: "en", text: "Endurance is not patience; it is <span class=\"keyword\">bearing</span> weight without breaking.", author: "Unknown", category: "endurance", theme: { palette: { bg: "#100c1c", surface: "#20140e", accent: "#34d399" }, fontStyle: "enCinzel", canvasEffect: "cosmic-dust", textAnimation: "blur-reveal" } },
+  { id: "en-11", lang: "en", text: "Winter is not death; it is <span class=\"keyword\">stillness</span> before sprouting.", author: "Unknown", category: "nature", theme: { palette: { bg: "#120c16", surface: "#120e1e", accent: "#fbbf24" }, fontStyle: "enPlayfair", canvasEffect: "aurora-pulse", textAnimation: "blur-reveal" } },
+  { id: "en-12", lang: "en", text: "Erosion does not break the gap; it <span class=\"keyword\">widens</span> it.", author: "Unknown", category: "nature", theme: { palette: { bg: "#0c0c14", surface: "#140e18", accent: "#38bdf8" }, fontStyle: "enSpace", canvasEffect: "geometric-void", textAnimation: "blur-reveal" } },
+  { id: "en-13", lang: "en", text: "Fault lines in rock are not failure; they are a <span class=\"keyword\">map</span> of forces.", author: "Unknown", category: "nature", theme: { palette: { bg: "#101424", surface: "#0e0e16", accent: "#a78bfa" }, fontStyle: "enCinzel", canvasEffect: "embers", textAnimation: "rise-stagger" } },
+  { id: "en-14", lang: "en", text: "Roots do not seek light; they <span class=\"keyword\">absorb</span> darkness.", author: "Unknown", category: "nature", theme: { palette: { bg: "#201010", surface: "#0a0e18", accent: "#4ade80" }, fontStyle: "enPlayfair", canvasEffect: "cosmic-dust", textAnimation: "rise-stagger" } },
+  { id: "en-15", lang: "en", text: "Mistakes are not forgiven; they are <span class=\"keyword\">understood</span>.", author: "Unknown", category: "philosophy", theme: { palette: { bg: "#0e141a", surface: "#180a0a", accent: "#fb923c" }, fontStyle: "enSpace", canvasEffect: "aurora-pulse", textAnimation: "rise-stagger" } },
+  { id: "en-16", lang: "en", text: "Will is not a feeling; it is a <span class=\"keyword\">decision</span> repeated.", author: "Unknown", category: "will", theme: { palette: { bg: "#160e1e", surface: "#080e14", accent: "#e879f9" }, fontStyle: "enCinzel", canvasEffect: "geometric-void", textAnimation: "rise-stagger" } },
+  { id: "en-17", lang: "en", text: "Fear is not an enemy; it is a <span class=\"keyword\">compass</span>.", author: "Unknown", category: "fear", theme: { palette: { bg: "#18140e", surface: "#100818", accent: "#f472b6" }, fontStyle: "enPlayfair", canvasEffect: "embers", textAnimation: "decipher" } },
+  { id: "en-18", lang: "en", text: "Loneliness is not absence; it is the <span class=\"keyword\">presence</span> of self.", author: "Unknown", category: "self", theme: { palette: { bg: "#0e1814", surface: "#120e08", accent: "#94a3b8" }, fontStyle: "enSpace", canvasEffect: "cosmic-dust", textAnimation: "decipher" } },
+  { id: "en-19", lang: "en", text: "Silence after screaming is a <span class=\"keyword\">laboratory</span> of the soul.", author: "Unknown", category: "reflection", theme: { palette: { bg: "#0e141c", surface: "#08120e", accent: "#f687b3" }, fontStyle: "enCinzel", canvasEffect: "aurora-pulse", textAnimation: "decipher" } },
+  { id: "en-20", lang: "en", text: "Truth needs no defense, only <span class=\"keyword\">courage</span>.", author: "Unknown", category: "truth", theme: { palette: { bg: "#1a0e1e", surface: "#080e16", accent: "#63b3ed" }, fontStyle: "enPlayfair", canvasEffect: "geometric-void", textAnimation: "decipher" } },
+  { id: "en-21", lang: "en", text: "Hope does not light the dark; it keeps you from becoming <span class=\"keyword\">part</span> of it.", author: "Unknown", category: "hope", theme: { palette: { bg: "#201012", surface: "#140818", accent: "#fbd38d" }, fontStyle: "enSpace", canvasEffect: "embers", textAnimation: "typewriter-pulse" } },
+  { id: "en-22", lang: "en", text: "Words die, but <span class=\"keyword\">meaning</span> breathes in silence.", author: "Unknown", category: "language", theme: { palette: { bg: "#0e1e18", surface: "#180a0c", accent: "#9ae6b4" }, fontStyle: "enCinzel", canvasEffect: "cosmic-dust", textAnimation: "typewriter-pulse" } },
+  { id: "en-23", lang: "en", text: "Death is not the end, but the <span class=\"keyword\">beginning</span> we fear.", author: "Unknown", category: "existential", theme: { palette: { bg: "#16140e", surface: "#081812", accent: "#d6bcfa" }, fontStyle: "enPlayfair", canvasEffect: "aurora-pulse", textAnimation: "typewriter-pulse" } },
+  { id: "en-24", lang: "en", text: "Time does not heal; we <span class=\"keyword\">learn</span> to live beside scars.", author: "Unknown", category: "time", theme: { palette: { bg: "#0e1218", surface: "#101008", accent: "#fbb6ce" }, fontStyle: "enSpace", canvasEffect: "geometric-void", textAnimation: "typewriter-pulse" } },
 ];

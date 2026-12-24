@@ -8,6 +8,7 @@
   let palette = { bg: '#0a0a0f', surface: '#13131a', accent: '#d4af37' };
   let particles = [];
   let running = false;
+  let pointer = { x: -9999, y: -9999, active: false };
   let reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function resize() {
@@ -205,6 +206,14 @@
     if (!running) return;
     const draw = draws[effect];
     if (draw) draw(ts || 0);
+    if (pointer.active && !reduced) {
+      const a = hexToRgb(palette.accent);
+      const g = ctx.createRadialGradient(pointer.x, pointer.y, 0, pointer.x, pointer.y, 140);
+      g.addColorStop(0, `rgba(${a.r},${a.g},${a.b},0.18)`);
+      g.addColorStop(1, `rgba(${a.r},${a.g},${a.b},0)`);
+      ctx.fillStyle = g;
+      ctx.fillRect(pointer.x-140, pointer.y-140, 280, 280);
+    }
     raf = requestAnimationFrame(loop);
   }
 
@@ -222,6 +231,7 @@
       }
     },
     setPalette(p) { palette = p; },
+    setPointer(x, y) { pointer.x = x; pointer.y = y; pointer.active = true; },
     stop() {
       running = false;
       if (raf) cancelAnimationFrame(raf);

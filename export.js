@@ -145,7 +145,7 @@
     ctx.font = `400 18px 'Space Grotesk', sans-serif`;
     ctx.fillStyle = 'rgba(245,241,232,0.35)';
     ctx.textAlign = 'center';
-    ctx.fillText('Quote Me // Echoes', W / 2, H - 60);
+    ctx.fillText('Quote', W / 2, H - 60);
 
     // download
     const link = document.createElement('a');

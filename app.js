@@ -214,6 +214,9 @@
     if (busy) return;
     busy = true;
     rerollBtn.classList.add('spinning');
+    // exit identity per quote
+    const exitMode = ['scatter','shatter','dissolve'][ (q.id.charCodeAt(q.id.length-1)) % 3 ];
+    quoteText.classList.add('exit-' + exitMode);
     // exit
     quoteText.classList.add('is-exiting');
     quoteText.classList.remove('revealed');
@@ -221,7 +224,7 @@
       quoteText.classList.remove('is-exiting');
       current = q;
       renderQuote(q);
-      if (window.AudioEngine) window.AudioEngine.playReroll(q.theme.canvasEffect);
+      if (window.AudioEngine) window.AudioEngine.playReroll(q);
       setTimeout(() => {
         busy = false;
         rerollBtn.classList.remove('spinning');
@@ -314,6 +317,17 @@
     if (e.target.closest('button')) return;
     reroll();
   });
+
+  // cursor-proximity reactivity
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reducedMotion) {
+    stage.addEventListener('mousemove', (e) => {
+      if (window.CanvasEngine) window.CanvasEngine.setPointer(e.clientX, e.clientY);
+    });
+    stage.addEventListener('mouseleave', () => {
+      if (window.CanvasEngine) window.CanvasEngine.setPointer(-9999, -9999);
+    });
+  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

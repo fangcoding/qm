@@ -1,4 +1,4 @@
-# Quote Me // Echoes
+# Quote
 
 A zero-cost static web app that displays **one deeply profound quote at a time**. Every Reroll transforms the entire experience — palette, typography, keyword emphasis, kinetic entrance, and a procedural canvas background.
 
