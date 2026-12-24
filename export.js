@@ -45,7 +45,7 @@
     ctx.fillRect(0, 0, W, H);
 
     // font
-    const quoteFont = (window.FONT_MAP && window.FONT_MAP[q.theme.fontStyle]) ? window.FONT_MAP[q.theme.fontStyle] : 'serif';
+    const quoteFont = (window.FONT_MAP && window.FONT_MAP[(q.theme.typography && q.theme.typography.font) || q.theme.fontStyle]) ? window.FONT_MAP[(q.theme.typography && q.theme.typography.font) || q.theme.fontStyle] : 'serif';
     const size = 62;
     ctx.font = `400 ${size}px ${quoteFont}`;
     ctx.textAlign = rtl ? 'right' : 'left';
@@ -145,7 +145,7 @@
     ctx.font = `400 18px 'Space Grotesk', sans-serif`;
     ctx.fillStyle = 'rgba(245,241,232,0.35)';
     ctx.textAlign = 'center';
-    ctx.fillText('Quote', W / 2, H - 60);
+    ctx.fillText('Quote Me', W / 2, H - 60);
 
     // download
     const link = document.createElement('a');

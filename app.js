@@ -128,9 +128,10 @@
     root.style.setProperty('--accent', p.accent);
     document.body.style.backgroundColor = p.bg;
     // font
-    const font = FONT_MAP[q.theme.fontStyle] || FONT_MAP.enSpace;
-    // determine if quote font or main font? Use for quote text
+    const font = FONT_MAP[(q.theme.typography && q.theme.typography.font) || q.theme.fontStyle] || FONT_MAP.enSpace;
     document.documentElement.style.setProperty('--font-quote', font);
+    quoteText.style.fontWeight = (q.theme.typography && q.theme.typography.weight) || 400;
+    quoteText.style.letterSpacing = (q.theme.typography && q.theme.typography.tracking) || '0.01em';
     // main font based on lang
     const mainFont = q.lang === 'ar' ? "'Cairo', sans-serif" : "'Space Grotesk', sans-serif";
     document.documentElement.style.setProperty('--font-main', mainFont);
@@ -139,6 +140,7 @@
   let decipherTimer = null;
 
   function renderQuote(q, animationOverride) {
+    if (decipherTimer) { clearInterval(decipherTimer); decipherTimer = null; }
     const anim = animationOverride || q.theme.textAnimation;
     quoteText.className = 'quote-text anim-' + anim;
     // build content
@@ -186,7 +188,10 @@
   function runDecipher(originalHtml) {
     const el = quoteText;
     const spans = Array.from(el.querySelectorAll('.char'));
-    const scrambleSet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzأبتثجحخدذرزسشصضطظعغفقكلمنهوي';
+    const isAr = /[\u0600-\u06FF]/.test(originalHtml);
+    const scrambleSet = isAr
+      ? 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'
+      : 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
     let i = 0;
     if (decipherTimer) clearInterval(decipherTimer);
     decipherTimer = setInterval(() => {
@@ -215,7 +220,7 @@
     busy = true;
     rerollBtn.classList.add('spinning');
     // exit identity per quote
-    const exitMode = ['scatter','shatter','dissolve'][ (q.id.charCodeAt(q.id.length-1)) % 3 ];
+    const exitMode = (q.theme && q.theme.exitAnim) ? q.theme.exitAnim : 'dissolve';
     quoteText.classList.add('exit-' + exitMode);
     // exit
     quoteText.classList.add('is-exiting');

@@ -338,3 +338,5 @@ body {
   .hint { display: none; }
   .brand-name { font-size: 11px; letter-spacing: 0.12em; }
 }
+
+.quote-text.exit-fade.is-exiting { transform: none; filter: blur(20px); opacity: 0; }

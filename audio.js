@@ -70,12 +70,21 @@
     const h = hash((q && q.id) ? q.id : String(effect));
     noise(0.2 + (h%5)*0.04, 0.05 + (h%4)*0.02);
     const cue = cueMap[effect] || cueMap['cosmic-dust'];
+    const profile = (q && q.theme && q.theme.audioProfile) ? q.theme.audioProfile : 'warm-bell';
+    const profileParams = {
+      'warm-bell': { type:'sine', mult:1.0, tail:0.6 },
+      'cold-glass': { type:'triangle', mult:1.25, tail:0.4 },
+      'dark-drone': { type:'sawtooth', mult:0.5, tail:1.0 },
+      'bright-chime': { type:'sine', mult:2.0, tail:0.3 },
+      'breath-noise': { type:'square', mult:0.8, tail:0.5 },
+      'metallic-ping': { type:'triangle', mult:1.5, tail:0.25 }
+    }[profile] || { type:'sine', mult:1.0, tail:0.5 };
     const baseFreq = 180 + (h % 420);
     setTimeout(() => {
       if (muted) return;
       cue();
-      tone(baseFreq, 0.3 + (h%3)*0.1, (h%2)?'triangle':'sine', 0.07, 0.0);
-      tone(baseFreq*1.5, 0.4, 'sine', 0.04, 0.08);
+      tone(baseFreq*profileParams.mult, 0.3 + profileParams.tail*0.3, profileParams.type, 0.07, 0.0);
+      tone(baseFreq*profileParams.mult*1.5, profileParams.tail, 'sine', 0.04, 0.08);
     }, 120);
   }
 
