@@ -76,14 +76,31 @@
     return nodes;
   }
 
-  function buildWordSpans(html) {
-    // Wrap each whitespace-separated token in <span class="word">, preserving inner tags.
-    // Strategy: tokenize by spaces but keep tags attached to adjacent word.
-    const tokens = html.split(/(\s+)/);
-    return tokens.map(tok => {
-      if (/^\s+$/.test(tok)) return tok; // whitespace
-      return `<span class="word">${tok}</span>`;
-    }).join('');
+  function wrapWords(root) {
+    // Wrap each whitespace-separated word in text nodes with <span class="word">,
+    // preserving element nodes (e.g. <span class="keyword">) intact.
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    const textNodes = [];
+    let n;
+    while ((n = walker.nextNode())) textNodes.push(n);
+    for (const tn of textNodes) {
+      const text = tn.textContent;
+      if (!text.trim()) continue;
+      const parts = text.split(/(\s+)/);
+      const frag = document.createDocumentFragment();
+      for (const part of parts) {
+        if (part === '') continue;
+        if (/^\s+$/.test(part)) {
+          frag.appendChild(document.createTextNode(part));
+        } else {
+          const sp = document.createElement('span');
+          sp.className = 'word';
+          sp.textContent = part;
+          frag.appendChild(sp);
+        }
+      }
+      tn.parentNode.replaceChild(frag, tn);
+    }
   }
 
   function wrapCharsInHtml(html) {
@@ -154,7 +171,8 @@
       // Use html as-is with word spans for non-char anims; for char anims, convert to char spans of plain text (no keyword color). 
       quoteText.innerHTML = wrapCharsInHtml(q.text);
     } else {
-      quoteText.innerHTML = buildWordSpans(q.text);
+      quoteText.innerHTML = q.text;
+      wrapWords(quoteText);
     }
     quoteAuthor.textContent = q.author;
     quoteCategory.textContent = q.category;
