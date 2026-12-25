@@ -201,21 +201,59 @@
     ctx.restore();
   }
 
-  // ---------- 07 ash-drift ----------
-  function initAsh() {
-    S = { p: [] };
-    const w = innerWidth, h = innerHeight, n = clamp(Math.round(params.density + 10), 24, 124);
-    for (let i = 0; i < n; i++) S.p.push({ x: Math.random() * w, y: Math.random() * h, r: 0.8 + Math.random() * 2.1, vx: rand(-0.5, 0.25), vy: rand(-0.12, 0.34), ph: Math.random() * TAU, sw: rand(0.25, 0.85) });
-  }
-  function drawAsh(t) {
+  // ---------- 07 signal-shutter ----------
+  // A heartbeat trace is cut by closing shutter slats: silence at the wrong
+  // moment. The first beat survives; later beats flatten as the slats land.
+  function initShutter() { S = { t: 0 }; }
+  function drawShutter(t) {
     const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
-    for (const q of S.p) {
-      q.x += q.vx * (0.3 + s * 0.5) + Math.sin(t * 0.0008 * s + q.ph) * 0.35 * q.sw; q.y += q.vy * (0.25 + s * 0.5);
-      if (q.x < -10) q.x = w + 8; if (q.x > w + 10) q.x = -8; if (q.y < -10) q.y = h + 8; if (q.y > h + 10) q.y = -8;
-      const tw = 0.5 + 0.5 * Math.sin(q.ph + t * 0.001 * (0.5 + s));
-      circle(q.x, q.y, q.r * sc(), rgba(p.keyword, 0.12 + tw * 0.3));
-      circle(q.x - q.r * 0.2, q.y - q.r * 0.2, q.r * 0.5 * sc(), rgba(p.ink, 0.06 + tw * 0.1));
+    const cycle = (t * 0.00022 * (0.4 + s)) % 1;
+    const shut = cycle < 0.18 ? 0 : cycle < 0.42 ? (cycle - 0.18) / 0.24 : cycle < 0.8 ? 1 : 1 - (cycle - 0.8) / 0.2;
+    const eased = clamp(shut, 0, 1);
+    const easedS = eased * eased * (3 - 2 * eased);
+    const live = 1 - easedS;
+    const baseY = h * 0.66;
+    const beats = [0.24, 0.52, 0.78];
+    // Shutter slats: each row swells downward as the blind closes.
+    const slats = clamp(Math.round(10 + params.density * 0.2), 12, 26);
+    const slatFull = h / slats;
+    for (let i = 0; i < slats; i++) {
+      const y = i * slatFull;
+      const sh = slatFull * 0.72 * easedS;
+      if (sh > 0.5) {
+        ctx.fillStyle = rgba(p.ink, (i % 2 ? 0.06 : 0.1) * easedS);
+        ctx.fillRect(0, y, w, sh);
+        line(0, y, w, y, rgba(p.ink, 0.12 * easedS), 1);
+      }
     }
+    // Baseline and pulse trace.
+    line(0, baseY, w, baseY, rgba(p.ink, 0.22), 1);
+    ctx.save();
+    ctx.lineJoin = 'round';
+    for (let b = 0; b < beats.length; b++) {
+      const amp = (b === 0 ? 1 : live) * (34 + params.density * 0.42) * sc();
+      if (amp < 0.9) continue;
+      const bx = w * beats[b];
+      ctx.beginPath();
+      ctx.moveTo(bx - 46 * sc(), baseY);
+      ctx.lineTo(bx - 14 * sc(), baseY);
+      ctx.lineTo(bx - 4 * sc(), baseY - amp * 0.22);
+      ctx.lineTo(bx + 4 * sc(), baseY + amp * 0.22);
+      ctx.lineTo(bx + 12 * sc(), baseY - amp * 0.86);
+      ctx.lineTo(bx + 22 * sc(), baseY + amp * 0.46);
+      ctx.lineTo(bx + 34 * sc(), baseY);
+      ctx.lineTo(bx + 78 * sc(), baseY);
+      ctx.strokeStyle = rgba(b === 0 ? p.keyword : p.accent, 0.62 - b * 0.08);
+      ctx.lineWidth = 2.2 * sc();
+      ctx.stroke();
+      if (amp > 6) circle(bx + 12 * sc(), baseY - amp * 0.86, 3 * sc(), rgba(p.accent, 0.6));
+    }
+    ctx.restore();
+    // When the shutter lands, a hard rose flatline replaces the trace.
+    if (easedS > 0.55) line(0, baseY, w, baseY, rgba(p.accent, (easedS - 0.55) * 1.4), 1.6);
+    // Status dot: blinks while the signal lives, goes steady when shut.
+    const dotA = 0.3 + 0.6 * live * (0.5 + 0.5 * Math.sin(t * 0.006 * (0.5 + s)));
+    circle(w * 0.5, baseY - 96 * sc(), 4.5 * sc(), rgba(p.accent, dotA));
   }
 
   // ---------- 08 grid-pulse ----------
@@ -438,18 +476,43 @@
     ctx.restore();
   }
 
-  // ---------- 20 scanlines ----------
-  function initScan() { S = { t: 0 }; }
-  function drawScan(t) {
+  // ---------- 20 muted-waveform ----------
+  // A live audio waveform plays until a vertical gate; past the gate the same
+  // bars collapse to dead flat ticks. The playhead stops at the cut.
+  function initWave() { S = { t: 0 }; }
+  function drawWave(t) {
     const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
-    S.t += 0.02 * (0.4 + s);
-    const gap = clamp(8 - params.density * 0.02, 4, 7) * sc();
-    for (let y = 0; y < h; y += gap) line(0, y, w, y, rgba(p.accent, 0.05 + 0.03 * Math.sin(y * 0.05 + S.t)), 1);
-    const bandY = ((S.t * 90) % (h + 200)) - 100;
-    const g = ctx.createLinearGradient(0, bandY - 80, 0, bandY + 80);
-    g.addColorStop(0, rgba(p.keyword, 0)); g.addColorStop(0.5, rgba(p.keyword, 0.16)); g.addColorStop(1, rgba(p.keyword, 0));
-    ctx.fillStyle = g; ctx.fillRect(0, bandY - 80, w, 160);
-    for (let i = 0; i < 3; i++) line(0, h * (0.2 + i * 0.3), w, h * (0.2 + i * 0.3), rgba(p.ink, 0.06), 1);
+    const cycle = (t * 0.0002 * (0.4 + s)) % 1;
+    const baseY = h * 0.66, gateX = w * 0.56;
+    const gap = clamp(11 - params.density * 0.06, 6, 9) * sc();
+    const maxH = Math.min(112, h * 0.16) * sc();
+    const playhead = Math.min(gateX, cycle * w * 1.18);
+    // Centered baseline.
+    line(0, baseY, w, baseY, rgba(p.ink, 0.12), 1);
+    for (let x = gap * 0.5; x < w; x += gap) {
+      if (x < gateX) {
+        const env = (0.18 + 0.82 * Math.pow(Math.abs(Math.sin(x * 0.023 + t * 0.0016 * (0.4 + s))), 1.4)) * (0.55 + 0.45 * Math.sin(x * 0.006 + 1.2));
+        const hh = maxH * env;
+        const heard = x < playhead;
+        const a = heard ? 0.22 + env * 0.36 : 0.07;
+        ctx.fillStyle = rgba(x > gateX - gap * 2.5 ? p.accent : p.keyword, a);
+        ctx.fillRect(x - gap * 0.28, baseY - hh, Math.max(2, gap * 0.56), hh * 2);
+      } else {
+        // Muted region: dead flat ticks, no signal.
+        ctx.fillStyle = rgba(p.ink, x < playhead ? 0.22 : 0.08);
+        ctx.fillRect(x - gap * 0.28, baseY - 1, Math.max(2, gap * 0.56), 2);
+      }
+    }
+    // The cut: a hard vertical blade where sound stops.
+    const bladeTop = baseY - maxH - 22 * sc(), bladeBot = baseY + maxH + 22 * sc();
+    line(gateX, bladeTop, gateX, bladeBot, rgba(p.accent, 0.6), 1.6);
+    for (let i = -2; i <= 2; i++) line(gateX - 8 * sc(), baseY + i * 14 * sc(), gateX + 8 * sc(), baseY + i * 14 * sc(), rgba(p.accent, 0.3), 1);
+    circle(gateX, bladeTop, 4 * sc(), rgba(p.accent, 0.65));
+    // Playhead rakes left to right and dies at the gate.
+    if (cycle * w * 1.18 < gateX) {
+      glow(playhead, baseY, 44 * sc(), p.keyword, 0.16);
+      line(playhead, bladeTop + 8 * sc(), playhead, bladeBot - 8 * sc(), rgba(p.keyword, 0.4), 1.2);
+    }
   }
 
   // ---------- 21 constellation-web ----------
@@ -533,40 +596,151 @@
     line(0, h * 0.86, w, h * 0.86, rgba(p.ink, 0.12), 1);
   }
 
-  // ---------- 25 checker-fade ----------
-  function initChecker() { S = { t: 0 }; }
-  function drawChecker(t) {
+  // ---------- 25 debt-ledger ----------
+  // A ruled account book with a ratcheting balance scale: the borrowed-comfort
+  // pan is light, the deferred-debt pan sinks a notch at a time as weights
+  // stack and tally marks accrue.
+  function initDebt() { S = { t: 0 }; }
+  function drawDebt(t) {
     const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
-    S.t += 0.004 * (0.4 + s);
-    const cell = clamp(64 - params.density * 0.3, 32, 60) * sc();
-    const cols = Math.ceil(w / cell) + 1, rows = Math.ceil(h / cell) + 1;
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-      if ((r + c) % 2) continue;
-      const fade = 0.5 + 0.5 * Math.sin(c * 0.28 + r * 0.22 - S.t * 2);
-      ctx.fillStyle = rgba((r + c) % 6 === 0 ? p.keyword : p.accent, 0.03 + fade * 0.12);
-      ctx.fillRect(c * cell, r * cell, cell - 2, cell - 2);
+    // Ledger ruling and margin rules.
+    const rowH = clamp(48 - params.density * 0.2, 32, 44) * sc();
+    for (let y = (h % rowH) * 0.5; y < h; y += rowH) line(0, y, w, y, rgba(p.ink, 0.06), 1);
+    line(w * 0.11, 0, w * 0.11, h, rgba(p.accent, 0.2), 1.1);
+    line(w * 0.89, 0, w * 0.89, h, rgba(p.accent, 0.2), 1.1);
+
+    // Ticking balance: borrowed comfort (left, light) vs deferred debt (right, heavy).
+    const cx = w * 0.5, pivotY = Math.max(74, h * 0.17), half = Math.min(152, w * 0.16) * sc();
+    const beat = (t * 0.001 * (0.55 + s * 0.4)) % 1;
+    const notch = Math.floor(beat * 12) / 12;
+    const easeStep = Math.pow(notch, 1.5);
+    const tilt = 0.08 + easeStep * 0.36;
+    const rx = cx + Math.cos(tilt) * half, ry = pivotY + Math.sin(tilt) * half;
+    const lx = cx - Math.cos(tilt) * half, ly = pivotY - Math.sin(tilt) * half;
+    // Post, pivot and ratchet ticks that fill as the debt cycle advances.
+    const postH = 74 * sc();
+    line(cx, pivotY, cx, pivotY + postH, rgba(p.ink, 0.22), 1.6);
+    poly([[cx, pivotY], [cx - 16 * sc(), pivotY + 26 * sc()], [cx + 16 * sc(), pivotY + 26 * sc()]], rgba(p.accent, 0.3));
+    line(cx - half * 0.72, pivotY + postH, cx + half * 0.72, pivotY + postH, rgba(p.ink, 0.16), 1.4);
+    const ticks = 12, filled = Math.floor(beat * ticks);
+    for (let i = 0; i < ticks; i++) {
+      const a = Math.PI * 0.18 + (i / (ticks - 1)) * Math.PI * 0.64;
+      const r1 = 26 * sc(), r2 = 34 * sc();
+      line(cx + Math.cos(a) * r1, pivotY + Math.sin(a) * r1, cx + Math.cos(a) * r2, pivotY + Math.sin(a) * r2, rgba(i <= filled ? p.accent : p.ink, i <= filled ? 0.68 : 0.16), 1.4);
     }
+    line(lx, ly, rx, ry, rgba(p.ink, 0.52), 2.4 * sc());
+    circle(cx, pivotY, 5 * sc(), rgba(p.ink, 0.62));
+    // Pans hang from the beam ends; the heavy right pan carries stacked weights.
+    const drop = 54 * sc();
+    const drawPan = (px, py, col, weight) => {
+      line(px - 26 * sc(), py, px, py + drop, rgba(p.ink, 0.3), 1);
+      line(px + 26 * sc(), py, px, py + drop, rgba(p.ink, 0.3), 1);
+      ctx.beginPath(); ctx.moveTo(px - 36 * sc(), py + drop); ctx.quadraticCurveTo(px, py + drop + 30 * sc(), px + 36 * sc(), py + drop); ctx.closePath();
+      ctx.fillStyle = rgba(col, 0.2); ctx.fill();
+      ctx.strokeStyle = rgba(col, 0.62); ctx.lineWidth = 1.4; ctx.stroke();
+      for (let i = 0; i < weight; i++) {
+        const bw = 22 * sc(), bh = 8 * sc();
+        ctx.fillStyle = rgba(col, 0.48);
+        ctx.fillRect(px - bw / 2 + (i % 2 ? 3 : -2) * sc(), py + drop - 10 * sc() - i * (bh + 2 * sc()), bw, bh);
+      }
+    };
+    drawPan(lx, ly, p.keyword, 0);
+    drawPan(rx, ry, p.accent, 1 + Math.round(easeStep * 4));
+    // Tally slips accruing on the lower-right ledger.
+    const tallyX = w * 0.64, tallyY = h * 0.86, strokeH = 20 * sc();
+    const groups = 3 + Math.floor((t * 0.0006) % 4);
+    for (let g = 0; g < groups; g++) {
+      const gx = tallyX + g * 30 * sc();
+      for (let k = 0; k < 4; k++) line(gx + k * 5 * sc(), tallyY, gx + k * 5 * sc(), tallyY - strokeH, rgba(p.keyword, 0.44), 1.6);
+      line(gx - 2 * sc(), tallyY - strokeH + 4 * sc(), gx + 17 * sc(), tallyY - 4 * sc(), rgba(p.accent, 0.58), 1.6);
+    }
+    // Due stamp ticking in the lower-left ledger margin.
+    const sx = w * 0.2, sy = h * 0.86, pulse = 0.45 + 0.4 * Math.abs(Math.sin(beat * Math.PI));
+    circle(sx, sy - 10 * sc(), 13 * sc(), null, rgba(p.accent, pulse), 1.8);
+    line(sx, sy - 10 * sc(), sx, sy - 18 * sc(), rgba(p.accent, pulse), 1.6);
+    line(sx, sy - 10 * sc(), sx + 6 * sc(), sy - 7 * sc(), rgba(p.accent, pulse), 1.6);
   }
 
-  // ---------- 26 spiral-galaxy ----------
-  function initSpiral() {
-    S = { t: 0, p: [] };
-    const n = clamp(60 + params.density * 2, 80, 260);
-    for (let i = 0; i < n; i++) {
-      const arm = i % 3, k = i / n;
-      S.p.push({ arm, k, r: 0.08 + k * 0.9, a: arm * (TAU / 3) + k * 5.2 + rand(-0.12, 0.12), size: 0.8 + Math.random() * 2.2, tint: Math.random() });
-    }
+  // ---------- 26 root-sprout ----------
+  // Botanical cross-section: soil horizon with a sun above, a branching root
+  // system below drinking downward through strata, then one shoot reaching up.
+  function initSprout() {
+    S = { roots: [], t: 0, seed: null };
+    const w = innerWidth, h = innerHeight;
+    const surf = h * 0.6;
+    const grow = (x, y, ang, len, depth, width) => {
+      if (depth > 5 || len < 4) return;
+      const x2 = x + Math.sin(ang) * len, y2 = y + Math.cos(ang) * len;
+      S.roots.push({ x1: x, y1: y, x2, y2, d: depth, w: width, seed: rand(0, TAU) });
+      const branches = depth < 2 ? 2 : (Math.random() < 0.62 ? 2 : 1);
+      for (let i = 0; i < branches; i++) {
+        const spread = (i - (branches - 1) / 2) * rand(0.5, 0.95) + rand(-0.2, 0.2);
+        grow(x2, y2, clamp(ang + spread, -1.25, 1.25), len * rand(0.66, 0.84), depth + 1, width * 0.7);
+      }
+    };
+    // Seed at the soil line: two flanking roots plus a central taproot.
+    grow(w * 0.5, surf, -0.38, 74 * sc(), 0, 3.8 * sc());
+    grow(w * 0.5, surf, 0.34, 84 * sc(), 0, 4.2 * sc());
+    grow(w * 0.5, surf, 0.04, 96 * sc(), 0, 4.6 * sc());
+    S.seed = { x: w * 0.5, y: surf };
   }
-  function drawSpiral(t) {
+  function drawSprout(t) {
     const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
-    S.t += 0.0018 * (0.4 + s);
-    const cx = w * 0.5, cy = h * 0.5, R = Math.min(w, h) * 0.46 * sc();
-    glow(cx, cy, R * 0.5, p.keyword, 0.16);
-    for (const q of S.p) {
-      const a = q.a + S.t * (1.1 - q.k * 0.5), r = q.r * R;
-      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.62;
-      circle(x, y, q.size * sc(), rgba(q.tint < 0.6 ? p.keyword : p.accent, 0.25 + (1 - q.k) * 0.45));
+    const surf = S.seed.y;
+    // Light waiting above the soil line.
+    glow(w * 0.5, surf * 0.32, Math.min(w, h) * 0.42 * sc(), p.keyword, 0.2);
+    const sunR = (20 + Math.sin(t * 0.0011 * (0.4 + s)) * 3) * sc();
+    circle(w * 0.5, surf * 0.32, sunR, rgba(p.keyword, 0.5));
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * TAU + t * 0.0002 * (0.4 + s);
+      line(w * 0.5 + Math.cos(a) * sunR * 1.4, surf * 0.32 + Math.sin(a) * sunR * 1.4, w * 0.5 + Math.cos(a) * sunR * 2.0, surf * 0.32 + Math.sin(a) * sunR * 2.0, rgba(p.keyword, 0.34), 1.4);
     }
+    // Soil horizon plus wavy strata beneath it.
+    const layers = clamp(params.layers, 3, 7);
+    const cycle = (t * 0.00036 * (0.4 + s)) % 1.35;
+    const growP = clamp(cycle / 1.1, 0, 1);
+    for (let i = 0; i < layers; i++) {
+      const yBase = surf + (i / layers) * (h - surf);
+      const amp = (4 + i * 2) * sc();
+      ctx.beginPath();
+      for (let x = 0; x <= w + 12; x += 12) {
+        const y = yBase + Math.sin(x * 0.012 + i * 1.9) * amp;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgba(i % 2 ? p.keyword : p.ink, 0.1 + i * 0.015);
+      ctx.lineWidth = i === 0 ? 2 : 1;
+      ctx.stroke();
+    }
+    // Root branches reveal downward, branch by branch.
+    for (const r of S.roots) {
+      const local = clamp((growP - r.d * 0.1) / 0.22, 0, 1);
+      if (local <= 0) continue;
+      const ex = r.x1 + (r.x2 - r.x1) * local, ey = r.y1 + (r.y2 - r.y1) * local;
+      const sway = Math.sin(t * 0.0012 * (0.4 + s) + r.seed) * 1.6 * sc();
+      line(r.x1, r.y1, ex + sway, ey, rgba(r.d < 2 ? p.ink : p.keyword, 0.44 - r.d * 0.045), Math.max(1, r.w * (1 - r.d * 0.12)));
+      if (local >= 1 && r.d >= 4) circle(ex + sway, ey, 2.2 * sc(), rgba(p.keyword, 0.52));
+    }
+    // Only after the roots have drunk does the shoot rise toward the light.
+    const shootP = clamp((cycle - 0.55) / 0.5, 0, 1);
+    if (shootP > 0) {
+      const topY = surf - (surf * 0.3) * shootP;
+      const bend = Math.sin(shootP * Math.PI * 0.5) * 10 * sc();
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5, surf);
+      ctx.quadraticCurveTo(w * 0.5 + bend, (surf + topY) / 2, w * 0.5 + bend * 0.5, topY);
+      ctx.strokeStyle = rgba(p.keyword, 0.74); ctx.lineWidth = 2.6 * sc(); ctx.stroke();
+      if (shootP > 0.45) {
+        const ly = surf - (surf * 0.3) * (shootP - 0.4) * 0.8, lx = w * 0.5 + bend * 0.7;
+        ctx.save(); ctx.translate(lx, ly); ctx.rotate(-0.6);
+        ctx.beginPath(); ctx.ellipse(11 * sc(), 0, 11 * sc(), 4 * sc(), 0, 0, TAU);
+        ctx.fillStyle = rgba(p.keyword, 0.52); ctx.fill(); ctx.restore();
+        ctx.save(); ctx.translate(lx, ly + 8 * sc()); ctx.rotate(0.55);
+        ctx.beginPath(); ctx.ellipse(-11 * sc(), 0, 11 * sc(), 4 * sc(), 0, 0, TAU);
+        ctx.fillStyle = rgba(p.keyword, 0.44); ctx.fill(); ctx.restore();
+      }
+    }
+    // Seed husk marking the soil line.
+    circle(w * 0.5, surf, 5 * sc(), rgba(p.accent, 0.62));
   }
 
   // ---------- 27 ink-splatter ----------
@@ -858,30 +1032,68 @@
     }
   }
 
-  // ---------- 41 root-tendrils ----------
-  function initRoots() {
-    S = { roots: [] };
-    const w = innerWidth, h = innerHeight, n = clamp(5 + Math.floor(params.density / 12), 6, 14);
+  // ---------- 41 root-strata ----------
+  // A full underground slice: literal branching roots descend from the top
+  // edge, splitting into finer forks as they cross wavy soil strata and
+  // mineral pebbles; bright beads mark dark moisture drawn up the crowns.
+  function initRootStrata() {
+    S = { roots: [], strata: [], pebbles: [], t: 0 };
+    const w = innerWidth, h = innerHeight;
+    const n = clamp(4 + Math.floor(params.density / 12), 4, 8);
+    const grow = (x, y, ang, len, depth, width) => {
+      if (depth > 5 || len < 4) return;
+      const x2 = x + Math.sin(ang) * len, y2 = y + Math.cos(ang) * len;
+      S.roots.push({ x1: x, y1: y, x2, y2, d: depth, w: width, seed: rand(0, TAU) });
+      const branches = depth < 2 ? 2 : (Math.random() < 0.58 ? 2 : 1);
+      for (let i = 0; i < branches; i++) {
+        const spread = (i - (branches - 1) / 2) * rand(0.45, 0.9) + rand(-0.22, 0.22);
+        grow(x2, y2, clamp(ang + spread, -1.3, 1.3), len * rand(0.64, 0.82), depth + 1, width * 0.7);
+      }
+    };
     for (let i = 0; i < n; i++) {
-      const pts = [[Math.random() * w, -10]]; let x = pts[0][0], y = -10;
-      for (let k = 0; k < 9; k++) { x += rand(-50, 50) * sc(); y += (h / 8) * rand(0.7, 1.2); pts.push([x, y]); }
-      S.roots.push({ pts, ph: Math.random() * TAU, tint: Math.random() });
+      const x = w * ((i + 0.5) / n) + rand(-w * 0.06, w * 0.06);
+      grow(x, -6, rand(-0.1, 0.1), (h * 0.2) * rand(0.85, 1.15), 0, 3.6 * sc());
     }
+    const layers = clamp(params.layers + 1, 4, 8);
+    for (let i = 0; i < layers; i++) S.strata.push({ y: h * (0.14 + (i / layers) * 0.8), amp: rand(6, 15), ph: rand(0, TAU), tint: i % 2 });
+    const pn = clamp(Math.round(params.density * 0.9), 30, 90);
+    for (let i = 0; i < pn; i++) S.pebbles.push({ x: Math.random() * w, y: Math.random() * h, r: rand(1.2, 3.4) * sc(), a: rand(0.05, 0.16) });
   }
-  function drawRoots(t) {
+  function drawRootStrata(t) {
     const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    // Underground wash: cooler and denser toward the bottom of the soil slice.
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, rgba(p.bg, 0));
+    g.addColorStop(1, rgba(p.surface, 0.36));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    // Sediment strata.
+    for (const st of S.strata) {
+      ctx.beginPath();
+      for (let x = 0; x <= w + 12; x += 12) {
+        const y = st.y + Math.sin(x * 0.008 + st.ph + t * 0.0002 * (0.4 + s)) * st.amp * sc();
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgba(st.tint ? p.accent : p.keyword, 0.1);
+      ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    for (const q of S.pebbles) circle(q.x, q.y, q.r, rgba(p.ink, q.a));
+    // Branching roots reveal from crown to tips.
+    const cycle = (t * 0.00034 * (0.4 + s)) % 1.45;
+    const growP = clamp(cycle / 1.16, 0, 1);
     for (const r of S.roots) {
-      const sway = Math.sin(t * 0.0008 * (0.5 + s) + r.ph) * 8;
-      ctx.beginPath(); ctx.moveTo(r.pts[0][0], r.pts[0][1]);
-      for (let i = 1; i < r.pts.length; i++) {
-        const [x, y] = r.pts[i], px = r.pts[i - 1][0], py = r.pts[i - 1][1];
-        ctx.quadraticCurveTo(px + sway, (py + y) / 2, x + sway * (i / r.pts.length), y);
+      const local = clamp((growP - r.d * 0.09) / 0.22, 0, 1);
+      if (local <= 0) continue;
+      const ex = r.x1 + (r.x2 - r.x1) * local, ey = r.y1 + (r.y2 - r.y1) * local;
+      const sway = Math.sin(t * 0.001 * (0.4 + s) + r.seed) * 1.8 * sc();
+      line(r.x1, r.y1, ex + sway, ey, rgba(r.d < 2 ? p.ink : p.keyword, 0.48 - r.d * 0.05), Math.max(1, r.w * (1 - r.d * 0.12)));
+      if (local >= 1 && r.d >= 4) {
+        circle(ex + sway, ey, 2.4 * sc(), rgba(p.keyword, 0.45 + 0.25 * Math.sin(t * 0.002 + r.seed)));
       }
-      ctx.strokeStyle = rgba(r.tint < 0.5 ? p.accent : p.keyword, 0.16); ctx.lineWidth = 1.4; ctx.stroke();
-      for (let i = 2; i < r.pts.length; i += 2) {
-        const [x, y] = r.pts[i];
-        line(x, y, x + (i % 4 ? 34 : -34) * sc(), y + 26 * sc(), rgba(p.keyword, 0.12), 1);
-      }
+    }
+    // Dark moisture beads drawn up through the crowns.
+    for (let i = 0; i < 5; i++) {
+      const bx = w * ((i + 0.5) / 5), by = ((t * 0.03 * (0.4 + s) + i * 0.21) % 0.55) * h;
+      glow(bx, by, 26 * sc(), p.keyword, 0.1);
     }
   }
 
@@ -1145,30 +1357,30 @@
 
   const inits = {
     'embers': initEmbers, 'cosmic-dust': initCosmic, 'aurora-pulse': initAurora, 'geometric-void': initGeom,
-    'rain-streaks': initRain, 'orbit-rings': initOrbit, 'ash-drift': initAsh, 'grid-pulse': initGrid,
+    'rain-streaks': initRain, 'orbit-rings': initOrbit, 'signal-shutter': initShutter, 'grid-pulse': initGrid,
     'nebula-bloom': initNebula, 'tide-lines': initTide, 'spark-rain': initSpark, 'eclipse-glow': initEclipse,
     'horizon-bars': initHorizon, 'concentric-arcs': initArcs, 'diagonal-hatch': initHatch, 'dot-matrix': initDots,
-    'topographic': initTopo, 'sunburst-rays': initSunburst, 'bokeh-field': initBokeh, 'scanlines': initScan,
+    'topographic': initTopo, 'sunburst-rays': initSunburst, 'bokeh-field': initBokeh, 'muted-waveform': initWave,
     'constellation-web': initConstellation, 'ripples': initRipples, 'prism-shards': initPrism, 'vertical-bars': initBars,
-    'checker-fade': initChecker, 'spiral-galaxy': initSpiral, 'ink-splatter': initInk, 'paper-fibers': initFibers,
+    'debt-ledger': initDebt, 'root-sprout': initSprout, 'ink-splatter': initInk, 'paper-fibers': initFibers,
     'halftone-gradient': initHalftone, 'circuit-traces': initCircuit, 'mountain-ridges': initRidges, 'city-skyline': initCity,
     'clock-ticks': initClock, 'woven-lines': initWoven, 'radial-burst': initBurst, 'wave-mesh': initMesh,
     'falling-blocks': initBlocks, 'starfield-drift': initStarfield, 'smoke-plumes': initSmoke, 'stained-glass': initGlass,
-    'root-tendrils': initRoots, 'moire-rings': initMoire, 'pixel-rain': initPixelRain, 'ribbon-flow': initRibbon,
+    'root-strata': initRootStrata, 'moire-rings': initMoire, 'pixel-rain': initPixelRain, 'ribbon-flow': initRibbon,
     'compass-rose': initCompass, 'fault-lines': initFaults, 'light-shafts': initShafts, 'orbit-trails': initTrails
   };
   const draws = {
     'embers': drawEmbers, 'cosmic-dust': drawCosmic, 'aurora-pulse': drawAurora, 'geometric-void': drawGeom,
-    'rain-streaks': drawRain, 'orbit-rings': drawOrbit, 'ash-drift': drawAsh, 'grid-pulse': drawGrid,
+    'rain-streaks': drawRain, 'orbit-rings': drawOrbit, 'signal-shutter': drawShutter, 'grid-pulse': drawGrid,
     'nebula-bloom': drawNebula, 'tide-lines': drawTide, 'spark-rain': drawSpark, 'eclipse-glow': drawEclipse,
     'horizon-bars': drawHorizon, 'concentric-arcs': drawArcs, 'diagonal-hatch': drawHatch, 'dot-matrix': drawDots,
-    'topographic': drawTopo, 'sunburst-rays': drawSunburst, 'bokeh-field': drawBokeh, 'scanlines': drawScan,
+    'topographic': drawTopo, 'sunburst-rays': drawSunburst, 'bokeh-field': drawBokeh, 'muted-waveform': drawWave,
     'constellation-web': drawConstellation, 'ripples': drawRipples, 'prism-shards': drawPrism, 'vertical-bars': drawBars,
-    'checker-fade': drawChecker, 'spiral-galaxy': drawSpiral, 'ink-splatter': drawInk, 'paper-fibers': drawFibers,
+    'debt-ledger': drawDebt, 'root-sprout': drawSprout, 'ink-splatter': drawInk, 'paper-fibers': drawFibers,
     'halftone-gradient': drawHalftone, 'circuit-traces': drawCircuit, 'mountain-ridges': drawRidges, 'city-skyline': drawCity,
     'clock-ticks': drawClock, 'woven-lines': drawWoven, 'radial-burst': drawBurst, 'wave-mesh': drawMesh,
     'falling-blocks': drawBlocks, 'starfield-drift': drawStarfield, 'smoke-plumes': drawSmoke, 'stained-glass': drawGlass,
-    'root-tendrils': drawRoots, 'moire-rings': drawMoire, 'pixel-rain': drawPixelRain, 'ribbon-flow': drawRibbon,
+    'root-strata': drawRootStrata, 'moire-rings': drawMoire, 'pixel-rain': drawPixelRain, 'ribbon-flow': drawRibbon,
     'compass-rose': drawCompass, 'fault-lines': drawFaults, 'light-shafts': drawShafts, 'orbit-trails': drawTrails
   };
 
