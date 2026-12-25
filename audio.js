@@ -75,7 +75,15 @@
     'embers':        () => { tone(220, 0.4, 'triangle', 0.12); tone(330, 0.5, 'sine', 0.08, 0.05); },
     'cosmic-dust':   () => { tone(440, 0.6, 'sine', 0.07); tone(660, 0.7, 'sine', 0.05, 0.1); },
     'aurora-pulse':  () => { tone(392, 0.5, 'sine', 0.09); tone(523, 0.6, 'sine', 0.07, 0.08); },
-    'geometric-void':() => { tone(196, 0.4, 'square', 0.06); tone(294, 0.5, 'square', 0.04, 0.06); }
+    'geometric-void':() => { tone(196, 0.4, 'square', 0.06); tone(294, 0.5, 'square', 0.04, 0.06); },
+    'rain-streaks':  () => { tone(520, 0.25, 'sine', 0.06); tone(740, 0.35, 'sine', 0.04, 0.06); },
+    'orbit-rings':   () => { tone(262, 0.6, 'sine', 0.08); tone(392, 0.7, 'triangle', 0.05, 0.09); tone(523, 0.8, 'sine', 0.04, 0.18); },
+    'ash-drift':     () => { tone(174, 0.7, 'triangle', 0.08); tone(233, 0.8, 'sine', 0.05, 0.12); },
+    'grid-pulse':    () => { tone(294, 0.18, 'square', 0.045); tone(294, 0.18, 'square', 0.035, 0.2); },
+    'nebula-bloom':  () => { tone(330, 0.8, 'sine', 0.07); tone(495, 0.9, 'sine', 0.045, 0.14); tone(660, 0.7, 'triangle', 0.03, 0.28); },
+    'tide-lines':    () => { tone(220, 0.7, 'sine', 0.09); tone(277, 0.8, 'sine', 0.05, 0.16); },
+    'spark-rain':    () => { tone(880, 0.16, 'sine', 0.06); tone(1320, 0.22, 'sine', 0.04, 0.07); },
+    'eclipse-glow':  () => { tone(196, 0.9, 'sawtooth', 0.045); tone(392, 1.0, 'sine', 0.055, 0.1); }
   };
 
   function hash(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return h; }
@@ -92,7 +100,9 @@
       'dark-drone': { type:'sawtooth', mult:0.5, tail:1.0 },
       'bright-chime': { type:'sine', mult:2.0, tail:0.3 },
       'breath-noise': { type:'square', mult:0.8, tail:0.5 },
-      'metallic-ping': { type:'triangle', mult:1.5, tail:0.25 }
+      'metallic-ping': { type:'triangle', mult:1.5, tail:0.25 },
+      'velvet-hum': { type:'triangle', mult:0.75, tail:0.8 },
+      'glass-drop': { type:'sine', mult:1.8, tail:0.28 }
     }[profile] || { type:'sine', mult:1.0, tail:0.5 };
     const baseFreq = 180 + (h % 420);
     schedule(() => {

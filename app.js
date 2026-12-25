@@ -27,6 +27,16 @@
   const LATIN_RE = /[A-Za-z\u00C0-\u024F]/;
   const LETTER_RE = /\p{L}/u;
 
+  // Word-based reveal step (ms) per animation. Character animations opt out.
+  const WORD_STAGGER = {
+    'blur-reveal': 60,
+    'rise-stagger': 60,
+    'fade-scale': 45,
+    'slide-mask': 50,
+    'glow-in': 55,
+    'drop-in': 55
+  };
+
   let filter = 'all'; // all | ar | en
   let current = null;
   let busy = false;
@@ -213,6 +223,12 @@
   }
   window.addEventListener('resize', updateOverflowFallback);
 
+  function clearExitClasses() {
+    Array.from(quoteText.classList).forEach((c) => {
+      if (c.indexOf('exit-') === 0) quoteText.classList.remove(c);
+    });
+  }
+
   function renderQuote(q, animationOverride) {
     cancelAllPending();
     if (window.AudioEngine && window.AudioEngine.cancelPending) window.AudioEngine.cancelPending();
@@ -239,13 +255,17 @@
 
     stage.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
     stage.lang = lang;
+    stage.dataset.mood = (q.theme && q.theme.mood) || '';
+    stage.dataset.effect = (q.theme && q.theme.canvasEffect) || '';
 
     applyTheme(q);
     updateOverflowFallback();
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(updateOverflowFallback);
     }
-    if (window.CanvasEngine) window.CanvasEngine.setEffect(q.theme.canvasEffect, q.theme.palette);
+    if (window.CanvasEngine) {
+      window.CanvasEngine.setEffect(q.theme.canvasEffect, q.theme.palette, q.theme.canvasParams, q.theme.cursorMode);
+    }
 
     if (reducedMotion) {
       quoteText.classList.add('revealed');
@@ -266,9 +286,10 @@
     }
 
     // Word-based reveals
-    if (anim === 'rise-stagger' || anim === 'blur-reveal') {
+    const stagger = WORD_STAGGER[anim];
+    if (stagger) {
       const words = quoteText.querySelectorAll('.word');
-      words.forEach((w, i) => { w.style.transitionDelay = (i * 60) + 'ms'; });
+      words.forEach((w, i) => { w.style.transitionDelay = (i * stagger) + 'ms'; });
     }
     nextFrame(() => {
       nextFrame(() => {
@@ -355,7 +376,10 @@
     rerollBtn.classList.add('spinning');
     cancelAllPending();
 
-    const exitMode = (q.theme && q.theme.exitAnim) ? q.theme.exitAnim : 'dissolve';
+    // Exit animation belongs to the quote currently on screen, not the incoming one.
+    const outgoing = current || q;
+    const exitMode = (outgoing.theme && outgoing.theme.exitAnim) ? outgoing.theme.exitAnim : 'dissolve';
+    clearExitClasses();
     quoteText.classList.add('exit-' + exitMode);
     quoteText.classList.add('is-exiting');
     quoteText.classList.remove('revealed');
@@ -465,6 +489,7 @@
     cancelAllPending();
     busy = false;
     rerollBtn.classList.remove('spinning');
+    clearExitClasses();
     quoteText.classList.remove('is-exiting');
     current = q;
     renderQuote(q, anim || q.theme.textAnimation);

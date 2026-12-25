@@ -142,6 +142,10 @@ body {
   transition: opacity var(--transition), transform var(--transition), filter var(--transition);
 }
 
+.quote-text .word {
+  display: inline-block;
+}
+
 .quote-text .keyword {
   color: var(--accent);
   font-weight: 700;
@@ -158,6 +162,9 @@ body {
 .quote-text.is-overflowing,
 .quote-text.is-overflowing .keyword {
   overflow-wrap: break-word;
+}
+.quote-text.is-overflowing .word {
+  display: inline;
 }
 
 .icon-btn {
@@ -292,6 +299,13 @@ body {
 .quote-text.exit-scatter.is-exiting { transform: translateY(-20px) scale(0.9) rotate(-2deg); filter: blur(12px); }
 .quote-text.exit-shatter.is-exiting { transform: scale(1.15); filter: blur(6px) brightness(1.4); letter-spacing: 0.4em; }
 .quote-text.exit-dissolve.is-exiting { transform: scale(0.95); filter: blur(16px); opacity: 0; }
+.quote-text.exit-fade.is-exiting { transform: none; filter: blur(20px); opacity: 0; }
+.quote-text.exit-slide-left.is-exiting { transform: translateX(-16vw) scale(0.96); filter: blur(8px); opacity: 0; }
+.quote-text.exit-slide-right.is-exiting { transform: translateX(16vw) scale(0.96); filter: blur(8px); opacity: 0; }
+.quote-text.exit-zoom-out.is-exiting { transform: scale(0.55) translateY(10px); filter: blur(10px); opacity: 0; }
+.quote-text.exit-tilt-out.is-exiting { transform: translateY(-10px) rotate(4deg) scale(0.94); filter: blur(10px); opacity: 0; }
+.quote-text.exit-blur-out.is-exiting { transform: scale(1.04); filter: blur(26px); opacity: 0; }
+.quote-text.exit-drop-out.is-exiting { transform: translateY(18vh) scale(0.94); filter: blur(10px); opacity: 0; }
 
 .quote-text.anim-blur-reveal .word {
   opacity: 0;
@@ -313,6 +327,54 @@ body {
 }
 
 .quote-text.anim-rise-stagger.revealed .word {
+  opacity: 1;
+  transform: none;
+}
+
+.quote-text.anim-fade-scale .word {
+  opacity: 0;
+  transform: translateY(10px) scale(0.82);
+  transition: opacity 650ms ease, transform 700ms cubic-bezier(.2,.8,.2,1);
+}
+
+.quote-text.anim-fade-scale.revealed .word {
+  opacity: 1;
+  transform: none;
+}
+
+.quote-text.anim-slide-mask .word {
+  opacity: 0;
+  transform: translateY(0.7em);
+  clip-path: inset(-20% -10% 110% -10%);
+  transition: opacity 500ms ease, transform 700ms cubic-bezier(.2,.8,.2,1), clip-path 700ms cubic-bezier(.2,.8,.2,1);
+}
+
+.quote-text.anim-slide-mask.revealed .word {
+  opacity: 1;
+  transform: none;
+  clip-path: inset(-20% -10% -20% -10%);
+}
+
+.quote-text.anim-glow-in .word {
+  opacity: 0;
+  transform: scale(1.08);
+  filter: blur(7px) brightness(2.6) drop-shadow(0 0 14px var(--accent));
+  transition: opacity 800ms ease, filter 850ms ease, transform 800ms ease;
+}
+
+.quote-text.anim-glow-in.revealed .word {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.quote-text.anim-drop-in .word {
+  opacity: 0;
+  transform: translateY(-0.9em) rotate(-4deg) scale(1.06);
+  transition: opacity 480ms ease, transform 760ms cubic-bezier(.2,1.25,.35,1);
+}
+
+.quote-text.anim-drop-in.revealed .word {
   opacity: 1;
   transform: none;
 }
@@ -341,6 +403,7 @@ body {
     filter: none !important;
     transform: none !important;
     opacity: 1 !important;
+    clip-path: none !important;
   }
   #bg-canvas { display: none; }
 }
@@ -349,5 +412,3 @@ body {
   .hint { display: none; }
   .brand-name { font-size: 11px; letter-spacing: 0.12em; }
 }
-
-.quote-text.exit-fade.is-exiting { transform: none; filter: blur(20px); opacity: 0; }
