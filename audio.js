@@ -4,6 +4,21 @@
   let master = null;
   let muted = localStorage.getItem('qm_muted') === '1';
   let unlocked = false;
+  let pendingTimers = new Set();
+
+  function schedule(fn, ms) {
+    const id = setTimeout(() => {
+      pendingTimers.delete(id);
+      fn();
+    }, ms);
+    pendingTimers.add(id);
+    return id;
+  }
+
+  function cancelPending() {
+    for (const id of pendingTimers) clearTimeout(id);
+    pendingTimers.clear();
+  }
 
   function ensure() {
     if (ctx) return ctx;
@@ -80,7 +95,7 @@
       'metallic-ping': { type:'triangle', mult:1.5, tail:0.25 }
     }[profile] || { type:'sine', mult:1.0, tail:0.5 };
     const baseFreq = 180 + (h % 420);
-    setTimeout(() => {
+    schedule(() => {
       if (muted) return;
       cue();
       tone(baseFreq*profileParams.mult, 0.3 + profileParams.tail*0.3, profileParams.type, 0.07, 0.0);
@@ -118,7 +133,7 @@
   window.addEventListener('pointerdown', onGesture, { once: true });
   window.addEventListener('keydown', onGesture, { once: true });
 
-  window.AudioEngine = { playReroll, playReveal, toggleMuted, setMuted, isMuted: () => muted };
+  window.AudioEngine = { playReroll, playReveal, toggleMuted, setMuted, cancelPending, isMuted: () => muted };
 
   // init button after DOM
   document.addEventListener('DOMContentLoaded', updateBtn);

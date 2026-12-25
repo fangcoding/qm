@@ -16,6 +16,16 @@ A zero-cost static web app that displays **one deeply profound quote at a time**
 ## Smart Shuffle
 Seen quote IDs are tracked in `localStorage` per active language pool. No quote repeats until the pool is exhausted, then the seen set resets cleanly.
 
+## Attribution policy
+- Real quotes carry their verified author (e.g. المتنبي، أحمد شوقي، Virginia Woolf، William Shakespeare).
+- Invented or unattributed lines use `غير معروف` (Arabic) or `Unknown` (English) — no synonym spam.
+- Real figures never receive invented quotes.
+
+## Animation integrity
+- Scramble pools are strictly per language: Arabic animation uses Arabic letters only; English uses ASCII/Latin only.
+- Every timer, interval, and `requestAnimationFrame` is cancelled on reroll.
+- After any animation the DOM is restored to the clean quote with intact `<span class="keyword">` spans.
+
 ## Run locally
 ```bash
 npx serve .

@@ -18,9 +18,72 @@
   const toast = document.getElementById('toast');
   const filterBtns = document.querySelectorAll('.filter-btn');
 
+  // Strict per-language scramble alphabets. No cross-script glyphs ever enter a pool.
+  const SCRAMBLE_POOLS = {
+    ar: 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي',
+    en: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+  };
+  const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+  const LATIN_RE = /[A-Za-z\u00C0-\u024F]/;
+  const LETTER_RE = /\p{L}/u;
+
   let filter = 'all'; // all | ar | en
   let current = null;
   let busy = false;
+
+  // ---------- Lifecycle tracking ----------
+  // Every timer / RAF / interval created for a render is registered here and
+  // cancelled before the next render or reroll starts. Nothing survives a reroll.
+  let runToken = 0;
+  let activeTimers = new Set();
+  let activeRafs = new Set();
+  let activeIntervals = new Set();
+
+  function later(fn, ms) {
+    const token = runToken;
+    const id = setTimeout(() => {
+      activeTimers.delete(id);
+      if (token !== runToken) return;
+      fn();
+    }, ms);
+    activeTimers.add(id);
+    return id;
+  }
+
+  function nextFrame(fn) {
+    const token = runToken;
+    const id = requestAnimationFrame(() => {
+      activeRafs.delete(id);
+      if (token !== runToken) return;
+      fn();
+    });
+    activeRafs.add(id);
+    return id;
+  }
+
+  function every(fn, ms) {
+    const token = runToken;
+    const id = setInterval(() => {
+      if (token !== runToken) {
+        clearInterval(id);
+        activeIntervals.delete(id);
+        return;
+      }
+      fn();
+    }, ms);
+    activeIntervals.add(id);
+    return id;
+  }
+
+  function cancelAllPending() {
+    runToken++;
+    for (const id of activeTimers) clearTimeout(id);
+    for (const id of activeRafs) cancelAnimationFrame(id);
+    for (const id of activeIntervals) clearInterval(id);
+    activeTimers.clear();
+    activeRafs.clear();
+    activeIntervals.clear();
+  }
 
   // ---------- Smart Shuffle state (localStorage) ----------
   function seenKey(f) { return 'qm_seen_' + f; }
@@ -42,7 +105,6 @@
     const seen = loadSeen(f);
     let available = pool.filter(q => !seen.has(q.id));
     if (available.length === 0) {
-      // reset
       seen.clear();
       saveSeen(f, seen);
       available = pool.slice();
@@ -53,10 +115,19 @@
     return choice;
   }
 
-  // ---------- Kinetic reveal helpers ----------
+  // ---------- DOM helpers ----------
+  function plainText(html) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html;
+    return tmp.textContent;
+  }
+
+  function scramblePoolFor(lang) {
+    return SCRAMBLE_POOLS[lang === 'ar' ? 'ar' : 'en'];
+  }
+
+  // Wrap words in text nodes, preserving element nodes (e.g. keyword spans).
   function wrapWords(root) {
-    // Wrap each whitespace-separated word in text nodes with <span class="word">,
-    // preserving element nodes (e.g. <span class="keyword">) intact.
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
     const textNodes = [];
     let n;
@@ -81,27 +152,29 @@
     }
   }
 
-  function wrapCharsInHtml(html) {
+  // Wrap graphemes in .char spans inside text nodes, keeping keyword spans intact.
+  // Spaces stay as real spaces (no NBSP) so textContent matches the source exactly.
+  function wrapCharsInHtml(html, lang) {
     const tmp = document.createElement('div');
     tmp.innerHTML = html;
+    const locale = lang === 'ar' ? 'ar' : 'en';
+    function splitGraphemes(text) {
+      try {
+        if (typeof Intl !== 'undefined' && Intl.Segmenter) {
+          const seg = new Intl.Segmenter(locale, { granularity: 'grapheme' });
+          return [...seg.segment(text)].map(s => s.segment);
+        }
+      } catch (e) {}
+      return Array.from(text);
+    }
     function walk(node) {
       if (node.nodeType === Node.TEXT_NODE) {
         const frag = document.createDocumentFragment();
-        const text = node.textContent;
-        let segments = [text];
-        try {
-          if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-            const seg = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
-            segments = [...seg.segment(text)].map(s => s.segment);
-          } else {
-            segments = [...text];
-          }
-        } catch (e) { segments = [...text]; }
-        for (const ch of segments) {
+        for (const ch of splitGraphemes(node.textContent)) {
           const sp = document.createElement('span');
           sp.className = 'char';
           sp.dataset.ch = ch;
-          sp.textContent = ch === ' ' ? '\u00A0' : ch;
+          sp.textContent = ch;
           frag.appendChild(sp);
         }
         node.parentNode.replaceChild(frag, node);
@@ -113,13 +186,6 @@
     return tmp.innerHTML;
   }
 
-  // Extract plain text (strip tags) for char-based animations
-  function plainText(html) {
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    return tmp.textContent;
-  }
-
   function applyTheme(q) {
     const p = q.theme.palette;
     const root = document.documentElement;
@@ -127,29 +193,33 @@
     root.style.setProperty('--surface', p.surface);
     root.style.setProperty('--accent', p.accent);
     document.body.style.backgroundColor = p.bg;
-    // font
     const font = FONT_MAP[(q.theme.typography && q.theme.typography.font) || q.theme.fontStyle] || FONT_MAP.enSpace;
     document.documentElement.style.setProperty('--font-quote', font);
     quoteText.style.fontWeight = (q.theme.typography && q.theme.typography.weight) || 400;
     quoteText.style.letterSpacing = (q.theme.typography && q.theme.typography.tracking) || '0.01em';
-    // main font based on lang
     const mainFont = q.lang === 'ar' ? "'Cairo', sans-serif" : "'Space Grotesk', sans-serif";
     document.documentElement.style.setProperty('--font-main', mainFont);
   }
 
-  let decipherTimer = null;
+  // ---------- Render ----------
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function renderQuote(q, animationOverride) {
-    if (decipherTimer) { clearInterval(decipherTimer); decipherTimer = null; }
+    cancelAllPending();
+    if (window.AudioEngine && window.AudioEngine.cancelPending) window.AudioEngine.cancelPending();
+
     const anim = animationOverride || q.theme.textAnimation;
+    const lang = q.lang === 'ar' ? 'ar' : 'en';
+    const pool = scramblePoolFor(lang);
+
+    // Reset every visual state from the previous quote.
     quoteText.className = 'quote-text anim-' + anim;
-    // build content
+    quoteText.removeAttribute('style');
+    quoteText.style.fontWeight = '';
+    quoteText.style.letterSpacing = '';
+
     if (anim === 'typewriter-pulse' || anim === 'decipher') {
-      // char spans from plain text (lose keyword emphasis? keep keywords via html? We'll do hybrid: use html words but char-wrap inside)
-      // Simpler: for decipher/typewriter, wrap chars of plain text; keywords not separately colored. Acceptable.
-      // But to keep emphasis, we'd need complex. We'll keep keyword spans by using html and char-wrapping text nodes only is complex; fallback to word spans for these too but apply char class? 
-      // Use html as-is with word spans for non-char anims; for char anims, convert to char spans of plain text (no keyword color). 
-      quoteText.innerHTML = wrapCharsInHtml(q.text);
+      quoteText.innerHTML = wrapCharsInHtml(q.text, lang);
     } else {
       quoteText.innerHTML = q.text;
       wrapWords(quoteText);
@@ -157,80 +227,131 @@
     quoteAuthor.textContent = q.author;
     quoteCategory.textContent = q.category;
 
-    // RTL/LTR
-    stage.setAttribute('dir', q.lang === 'ar' ? 'rtl' : 'ltr');
-    stage.lang = q.lang === 'ar' ? 'ar' : 'en';
+    stage.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+    stage.lang = lang;
 
     applyTheme(q);
-    window.CanvasEngine.setEffect(q.theme.canvasEffect, q.theme.palette);
+    if (window.CanvasEngine) window.CanvasEngine.setEffect(q.theme.canvasEffect, q.theme.palette);
 
-    // reveal
-    if (window.AudioEngine) setTimeout(() => window.AudioEngine.playReveal(), 350);
+    if (reducedMotion) {
+      quoteText.classList.add('revealed');
+      return;
+    }
+
+    if (window.AudioEngine) later(() => window.AudioEngine.playReveal(), 350);
+
     if (anim === 'decipher') {
-      runDecipher(q.text);
-    } else {
-      // trigger revealed after reflow
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          quoteText.classList.add('revealed');
-        });
+      runDecipher(q, lang, pool);
+      return;
+    }
+
+    if (anim === 'typewriter-pulse') {
+      // Typewriter: reveal chars one by one, then finalize to clean DOM.
+      runTypewriter(q, lang, pool);
+      return;
+    }
+
+    // Word-based reveals
+    if (anim === 'rise-stagger' || anim === 'blur-reveal') {
+      const words = quoteText.querySelectorAll('.word');
+      words.forEach((w, i) => { w.style.transitionDelay = (i * 60) + 'ms'; });
+    }
+    nextFrame(() => {
+      nextFrame(() => {
+        quoteText.classList.add('revealed');
       });
-      // stagger delays
-      if (anim === 'rise-stagger' || anim === 'blur-reveal') {
-        const words = quoteText.querySelectorAll('.word');
-        words.forEach((w, i) => {
-          w.style.transitionDelay = (i * 60) + 'ms';
-        });
-      }
+    });
+  }
+
+  // Guarantee the final DOM is the clean quote with intact keyword spans.
+  function finalizeQuote(q, anim) {
+    quoteText.innerHTML = q.text;
+    quoteText.classList.add('revealed');
+    if (anim === 'decipher' || anim === 'typewriter-pulse') {
+      // Keep class list stable; no char spans remain.
+      quoteText.classList.remove('is-exiting');
     }
   }
 
-  function runDecipher(originalHtml) {
+  function runDecipher(q, lang, pool) {
     const el = quoteText;
     const spans = Array.from(el.querySelectorAll('.char'));
-    const isAr = /[\u0600-\u06FF]/.test(originalHtml);
-    const scrambleSet = isAr
-      ? 'ابتثجحخدذرزسشصضطظعغفقكلمنهوي'
-      : 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+    const chars = spans.map(s => s.dataset.ch || '');
     let i = 0;
-    if (decipherTimer) clearInterval(decipherTimer);
-    decipherTimer = setInterval(() => {
-      // scramble unrevealed
+
+    const tick = () => {
       for (let k = i; k < spans.length; k++) {
-        const sc = scrambleSet[Math.floor(Math.random() * scrambleSet.length)];
-        spans[k].textContent = sc === ' ' ? '\u00A0' : sc;
+        const ch = chars[k];
+        if (!ch || /\s/.test(ch) || !LETTER_RE.test(ch)) continue;
+        const sc = pool[Math.floor(Math.random() * pool.length)];
+        spans[k].textContent = sc;
         spans[k].style.color = 'var(--muted)';
       }
-      // reveal next
       if (i < spans.length) {
-        spans[i].textContent = spans[i].dataset.ch === ' ' ? '\u00A0' : spans[i].dataset.ch;
+        spans[i].textContent = chars[i];
         spans[i].style.color = '';
         i++;
       }
       if (i >= spans.length) {
-        clearInterval(decipherTimer);
-        decipherTimer = null;
-        el.classList.add('revealed');
+        cancelAllPending();
+        finalizeQuote(q, 'decipher');
       }
-    }, 30);
+    };
+
+    tick();
+    // Bound total reveal time (~1.8s) regardless of quote length.
+    const step = Math.max(10, Math.min(30, Math.floor(1800 / Math.max(1, spans.length))));
+    every(tick, step);
+  }
+
+  function runTypewriter(q, lang, pool) {
+    const el = quoteText;
+    const spans = Array.from(el.querySelectorAll('.char'));
+    const chars = spans.map(s => s.dataset.ch || '');
+    let i = 0;
+
+    // Start hidden, then reveal one grapheme at a time.
+    spans.forEach(s => { s.style.opacity = '0'; });
+
+    const tick = () => {
+      if (i < spans.length) {
+        spans[i].style.opacity = '1';
+        i++;
+      }
+      if (i >= spans.length) {
+        cancelAllPending();
+        finalizeQuote(q, 'typewriter-pulse');
+      }
+    };
+
+    // Bound total reveal time (~1.5s) regardless of quote length.
+    const step = Math.max(8, Math.min(28, Math.floor(1500 / Math.max(1, spans.length))));
+    every(tick, step);
   }
 
   function transitionTo(q) {
-    if (busy) return;
+    if (busy) {
+      // A reroll while busy cancels the in-flight transition and starts fresh.
+      cancelAllPending();
+      busy = false;
+      rerollBtn.classList.remove('spinning');
+      quoteText.classList.remove('is-exiting');
+    }
     busy = true;
     rerollBtn.classList.add('spinning');
-    // exit identity per quote
+    cancelAllPending();
+
     const exitMode = (q.theme && q.theme.exitAnim) ? q.theme.exitAnim : 'dissolve';
     quoteText.classList.add('exit-' + exitMode);
-    // exit
     quoteText.classList.add('is-exiting');
     quoteText.classList.remove('revealed');
-    setTimeout(() => {
+
+    later(() => {
       quoteText.classList.remove('is-exiting');
       current = q;
       renderQuote(q);
       if (window.AudioEngine) window.AudioEngine.playReroll(q);
-      setTimeout(() => {
+      later(() => {
         busy = false;
         rerollBtn.classList.remove('spinning');
       }, 700);
@@ -245,7 +366,6 @@
   function setFilter(f) {
     filter = f;
     filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === f));
-    // reset? keep seen for that filter. Just reroll.
     reroll();
   }
 
@@ -263,7 +383,6 @@
       await navigator.clipboard.writeText(txt);
       showToast('Copied to clipboard');
     } catch (e) {
-      // fallback
       const ta = document.createElement('textarea');
       ta.value = txt; document.body.appendChild(ta); ta.select();
       document.execCommand('copy'); document.body.removeChild(ta);
@@ -271,17 +390,13 @@
     }
   }
 
-  // init
   function init() {
-    // default filter all
     const first = pickNext('all');
     current = first;
     renderQuote(first, first.theme.textAnimation);
-    // ensure active filter button
     filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
   }
 
-  // events
   filterBtns.forEach(b => b.addEventListener('click', () => setFilter(b.dataset.filter)));
   rerollBtn.addEventListener('click', reroll);
   copyBtn.addEventListener('click', copyQuote);
@@ -290,7 +405,6 @@
   const exportBtn = document.getElementById('export-btn');
   if (exportBtn) exportBtn.addEventListener('click', () => { if (current && window.exportCard) window.exportCard(current); });
 
-  // keyboard
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
       e.preventDefault();
@@ -298,7 +412,6 @@
     }
   });
 
-  // swipe / tap
   let touchStartX = 0, touchStartY = 0, touchT = 0;
   const wrap = document.getElementById('quote-wrap');
   wrap.addEventListener('touchstart', (e) => {
@@ -317,14 +430,11 @@
     }
   }, { passive: true });
 
-  // tap anywhere on stage (not controls) rerolls
   stage.addEventListener('click', (e) => {
     if (e.target.closest('button')) return;
     reroll();
   });
 
-  // cursor-proximity reactivity
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reducedMotion) {
     stage.addEventListener('mousemove', (e) => {
       if (window.CanvasEngine) window.CanvasEngine.setPointer(e.clientX, e.clientY);
@@ -333,6 +443,28 @@
       if (window.CanvasEngine) window.CanvasEngine.setPointer(-9999, -9999);
     });
   }
+
+  // Test/audit hook: render a specific quote with a forced animation, bypassing shuffle.
+  window.__qmRender = function (id, anim) {
+    const q = window.QUOTES.find(x => x.id === id);
+    if (!q) return false;
+    cancelAllPending();
+    busy = false;
+    rerollBtn.classList.remove('spinning');
+    quoteText.classList.remove('is-exiting');
+    current = q;
+    renderQuote(q, anim || q.theme.textAnimation);
+    return true;
+  };
+  window.__qmState = function () {
+    return {
+      currentId: current && current.id,
+      busy,
+      timers: activeTimers.size,
+      rafs: activeRafs.size,
+      intervals: activeIntervals.size
+    };
+  };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

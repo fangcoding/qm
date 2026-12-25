@@ -4,6 +4,7 @@
   const ctx = canvas.getContext('2d');
 
   let raf = null;
+  let rafToken = 0;
   let effect = null;
   let palette = { bg: '#0a0a0f', surface: '#13131a', accent: '#d4af37' };
   let particles = [];
@@ -202,8 +203,14 @@
     'geometric-void': drawGeom
   };
 
-  function loop(ts) {
-    if (!running) return;
+  function cancelLoop() {
+    rafToken++;
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+  }
+
+  function loop(ts, token) {
+    if (!running || token !== rafToken) return;
     const draw = draws[effect];
     if (draw) draw(ts || 0);
     if (pointer.active && !reduced) {
@@ -214,19 +221,20 @@
       ctx.fillStyle = g;
       ctx.fillRect(pointer.x-140, pointer.y-140, 280, 280);
     }
-    raf = requestAnimationFrame(loop);
+    raf = requestAnimationFrame((t) => loop(t, token));
   }
 
   window.CanvasEngine = {
     setEffect(name, newPalette) {
       if (newPalette) palette = newPalette;
+      cancelLoop();
       effect = name;
       if (inits[name]) inits[name]();
-      if (raf) cancelAnimationFrame(raf);
       running = !reduced;
-      if (running) raf = requestAnimationFrame(loop);
-      else {
-        // reduced motion: clear canvas
+      if (running) {
+        const token = rafToken;
+        raf = requestAnimationFrame((t) => loop(t, token));
+      } else {
         ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
       }
     },
@@ -234,8 +242,7 @@
     setPointer(x, y) { pointer.x = x; pointer.y = y; pointer.active = true; },
     stop() {
       running = false;
-      if (raf) cancelAnimationFrame(raf);
-      raf = null;
+      cancelLoop();
     },
     resize
   };
