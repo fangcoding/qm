@@ -1,10 +1,21 @@
-// Procedural Web Audio engine (zero assets).
+// Quote Me v9 procedural audio engine (zero assets).
+// Every quote carries its own theme.audio: { profile, pitchHz, filterCutoff, decayMs, texture }.
+// 16 quote profiles resolve to distinct timbre recipes; no shared cue map.
 (function () {
+  'use strict';
+
   let ctx = null;
   let master = null;
   let muted = localStorage.getItem('qm_muted') === '1';
-  let unlocked = false;
-  let pendingTimers = new Set();
+  let gestureSeen = false;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduced) muted = true;
+
+  const pendingTimers = new Set();
+  const activeVoices = new Set();
+  let currentAudio = null;
+
+  function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 
   function schedule(fn, ms) {
     const id = setTimeout(() => {
@@ -15,113 +26,213 @@
     return id;
   }
 
-  function cancelPending() {
-    for (const id of pendingTimers) clearTimeout(id);
-    pendingTimers.clear();
+  // ---------- 16 per-quote timbre recipes ----------
+  // partials: [ratio, gain, offsetSec]; body: gain; attack: sec; noise: 0..1; filter: biquad type
+  const RECIPES = {
+    'warm-bell':      { partials: [[1, 0.11, 0], [2.01, 0.055, 0.02], [2.76, 0.026, 0.05]], dur: 1.0, attack: 0.03, noise: 0.02, filter: 'lowpass' },
+    'glass-drop':     { partials: [[1, 0.09, 0], [2.4, 0.05, 0.015], [3.9, 0.022, 0.03]], dur: 0.75, attack: 0.008, noise: 0.04, filter: 'highpass' },
+    'bright-chime':   { partials: [[1, 0.085, 0], [2.0, 0.045, 0.01], [4.0, 0.018, 0.02], [6.0, 0.008, 0.03]], dur: 0.6, attack: 0.005, noise: 0, filter: 'bandpass' },
+    'iron-toll':      { partials: [[1, 0.1, 0], [1.48, 0.06, 0], [2.02, 0.04, 0.01], [3.17, 0.02, 0.02]], dur: 1.05, attack: 0.02, noise: 0.05, filter: 'lowpass' },
+    'velvet-hum':     { partials: [[1, 0.08, 0], [1.5, 0.035, 0.04], [2.0, 0.02, 0.09]], dur: 1.0, attack: 0.18, noise: 0.02, filter: 'lowpass' },
+    'dark-drone':     { partials: [[0.5, 0.075, 0], [1, 0.06, 0.02], [1.5, 0.028, 0.08]], dur: 1.3, attack: 0.22, noise: 0.04, filter: 'lowpass' },
+    'silk-swell':     { partials: [[1, 0.07, 0], [1.25, 0.04, 0.05], [1.5, 0.025, 0.11]], dur: 1.05, attack: 0.16, noise: 0.01, filter: 'lowpass' },
+    'stone-grind':    { partials: [[1, 0.065, 0], [1.01, 0.05, 0], [0.5, 0.04, 0.02]], dur: 1.0, attack: 0.06, noise: 0.12, filter: 'lowpass' },
+    'wood-knock':     { partials: [[1, 0.1, 0], [2.3, 0.03, 0], [0.5, 0.045, 0.01]], dur: 0.55, attack: 0.004, noise: 0.06, filter: 'bandpass' },
+    'paper-rustle':   { partials: [[1, 0.035, 0], [1.5, 0.02, 0.03]], dur: 0.6, attack: 0.04, noise: 0.18, filter: 'highpass' },
+    'reed-breath':    { partials: [[1, 0.055, 0], [1.2, 0.03, 0.05]], dur: 0.95, attack: 0.12, noise: 0.1, filter: 'bandpass' },
+    'neon-pulse':     { partials: [[1, 0.06, 0], [1.5, 0.035, 0.02], [2, 0.02, 0.04]], dur: 0.5, attack: 0.004, noise: 0.02, filter: 'lowpass' },
+    'metallic-ping':  { partials: [[1, 0.075, 0], [2.76, 0.035, 0], [5.4, 0.015, 0.01]], dur: 0.65, attack: 0.003, noise: 0.03, filter: 'bandpass' },
+    'breath-noise':   { partials: [[1, 0.03, 0]], dur: 0.85, attack: 0.14, noise: 0.22, filter: 'bandpass' },
+    'crystal-spark':  { partials: [[1, 0.07, 0], [2.5, 0.035, 0.01], [4.1, 0.02, 0.02], [5.9, 0.01, 0.035]], dur: 0.62, attack: 0.004, noise: 0.02, filter: 'highpass' },
+    'cold-glass':     { partials: [[1, 0.08, 0], [2.0, 0.038, 0.02], [3.01, 0.02, 0.04]], dur: 0.78, attack: 0.012, noise: 0.03, filter: 'bandpass' }
+  };
+
+  function resolveAudio(q) {
+    const a = q && q.theme && q.theme.audio;
+    if (a && a.profile) return a;
+    if (currentAudio) return currentAudio;
+    return { profile: 'warm-bell', pitchHz: 220, filterCutoff: 1400, decayMs: 820, texture: 'triangle' };
   }
 
   function ensure() {
     if (ctx) return ctx;
     try {
-      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      ctx = new AC();
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 0.35;
+      master.gain.value = muted ? 0 : 0.34;
       master.connect(ctx.destination);
-    } catch (e) { ctx = null; }
+    } catch (e) { ctx = null; master = null; }
     return ctx;
   }
 
+  // Strict gesture gate: audio context is only created/resumed after a real gesture.
   function unlock() {
+    if (!gestureSeen) return null;
     const c = ensure();
-    if (!c) return;
-    if (c.state === 'suspended') c.resume();
-    unlocked = true;
+    if (!c) return null;
+    if (c.state === 'suspended') { try { c.resume(); } catch (e) {} }
+    return c;
   }
 
-  // simple tone
-  function tone(freq, dur, type, gainVal, startOffset) {
-    if (!ctx || muted || !unlocked) return;
+  function onGesture() {
+    gestureSeen = true;
+    unlock();
+    window.removeEventListener('pointerdown', onGesture);
+    window.removeEventListener('keydown', onGesture);
+    window.removeEventListener('touchstart', onGesture);
+  }
+  window.addEventListener('pointerdown', onGesture, { once: true });
+  window.addEventListener('keydown', onGesture, { once: true });
+  window.addEventListener('touchstart', onGesture, { once: true, passive: true });
+
+  function track(voice) {
+    activeVoices.add(voice);
+    return voice;
+  }
+
+  function release(voice) {
+    activeVoices.delete(voice);
+    try { voice.stop(); } catch (e) {}
+    try { voice.disconnect(); } catch (e) {}
+  }
+
+  function stopActiveVoices() {
+    for (const v of activeVoices) {
+      try { v.stop(); } catch (e) {}
+      try { v.disconnect(); } catch (e) {}
+    }
+    activeVoices.clear();
+  }
+
+  function cancelPending() {
+    for (const id of pendingTimers) clearTimeout(id);
+    pendingTimers.clear();
+    stopActiveVoices();
+  }
+
+  function oscType(texture, fallback) {
+    if (texture === 'bell' || texture === 'glass' || texture === 'air') return 'sine';
+    if (texture === 'pluck') return 'triangle';
+    if (texture === 'triangle' || texture === 'sawtooth' || texture === 'square' || texture === 'sine') return texture;
+    return fallback || 'sine';
+  }
+
+  // One filtered tone voice. Every voice stops itself and leaves the active set.
+  function tone(freq, dur, type, gainVal, startOffset, cutoff, filterType, detune) {
+    if (!ctx || !master || muted || !gestureSeen) return null;
+    const t = ctx.currentTime + (startOffset || 0);
     const o = ctx.createOscillator();
     const g = ctx.createGain();
+    const f = ctx.createBiquadFilter();
     o.type = type || 'sine';
-    o.frequency.value = freq;
-    const t = ctx.currentTime + (startOffset || 0);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(gainVal || 0.15, t + 0.02);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    o.connect(g); g.connect(master);
-    o.start(t); o.stop(t + dur + 0.05);
+    o.frequency.value = Math.max(24, freq);
+    if (detune) o.detune.value = detune;
+    f.type = filterType || 'lowpass';
+    f.frequency.value = clamp(cutoff || 1600, 80, 12000);
+    f.Q.value = filterType === 'bandpass' ? 1.4 : 0.7;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gainVal || 0.08), t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(0.08, dur));
+    o.connect(f); f.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.06);
+    o.onended = () => {
+      activeVoices.delete(o);
+      try { o.disconnect(); } catch (e) {}
+      try { f.disconnect(); } catch (e) {}
+      try { g.disconnect(); } catch (e) {}
+    };
+    return track(o);
   }
 
-  // noise burst for reroll whoosh
-  function noise(dur, gainVal) {
-    if (!ctx || muted || !unlocked) return;
-    const bufSize = ctx.sampleRate * dur;
-    const buf = ctx.createBuffer(1, bufSize, ctx.sampleRate);
+  // Short filtered noise burst (used for air textures and reroll whoosh).
+  function noiseBurst(dur, gainVal, cutoff, startOffset, filterType) {
+    if (!ctx || !master || muted || !gestureSeen) return null;
+    const rate = ctx.sampleRate;
+    const frames = Math.max(1, Math.floor(rate * dur));
+    const buf = ctx.createBuffer(1, frames, rate);
     const data = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufSize);
+    let last = 0;
+    for (let i = 0; i < frames; i++) {
+      const white = Math.random() * 2 - 1;
+      last = last * 0.72 + white * 0.28; // softened pink-ish grain
+      data[i] = last * (1 - i / frames);
+    }
     const src = ctx.createBufferSource();
     src.buffer = buf;
-    const filt = ctx.createBiquadFilter();
-    filt.type = 'lowpass'; filt.frequency.value = 1200;
+    const f = ctx.createBiquadFilter();
+    f.type = filterType || 'bandpass';
+    f.frequency.value = clamp(cutoff || 1600, 100, 9000);
+    f.Q.value = 0.9;
     const g = ctx.createGain();
-    g.gain.value = gainVal || 0.08;
-    src.connect(filt); filt.connect(g); g.connect(master);
-    src.start();
+    const t = ctx.currentTime + (startOffset || 0);
+    g.gain.setValueAtTime(Math.max(0.0002, gainVal || 0.05), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.04);
+    src.onended = () => {
+      activeVoices.delete(src);
+      try { src.disconnect(); } catch (e) {}
+      try { f.disconnect(); } catch (e) {}
+      try { g.disconnect(); } catch (e) {}
+    };
+    return track(src);
   }
 
-  // cues mapped to canvas effect
-  const cueMap = {
-    'embers':        () => { tone(220, 0.4, 'triangle', 0.12); tone(330, 0.5, 'sine', 0.08, 0.05); },
-    'cosmic-dust':   () => { tone(440, 0.6, 'sine', 0.07); tone(660, 0.7, 'sine', 0.05, 0.1); },
-    'aurora-pulse':  () => { tone(392, 0.5, 'sine', 0.09); tone(523, 0.6, 'sine', 0.07, 0.08); },
-    'geometric-void':() => { tone(196, 0.4, 'square', 0.06); tone(294, 0.5, 'square', 0.04, 0.06); },
-    'rain-streaks':  () => { tone(520, 0.25, 'sine', 0.06); tone(740, 0.35, 'sine', 0.04, 0.06); },
-    'orbit-rings':   () => { tone(262, 0.6, 'sine', 0.08); tone(392, 0.7, 'triangle', 0.05, 0.09); tone(523, 0.8, 'sine', 0.04, 0.18); },
-    'ash-drift':     () => { tone(174, 0.7, 'triangle', 0.08); tone(233, 0.8, 'sine', 0.05, 0.12); },
-    'grid-pulse':    () => { tone(294, 0.18, 'square', 0.045); tone(294, 0.18, 'square', 0.035, 0.2); },
-    'nebula-bloom':  () => { tone(330, 0.8, 'sine', 0.07); tone(495, 0.9, 'sine', 0.045, 0.14); tone(660, 0.7, 'triangle', 0.03, 0.28); },
-    'tide-lines':    () => { tone(220, 0.7, 'sine', 0.09); tone(277, 0.8, 'sine', 0.05, 0.16); },
-    'spark-rain':    () => { tone(880, 0.16, 'sine', 0.06); tone(1320, 0.22, 'sine', 0.04, 0.07); },
-    'eclipse-glow':  () => { tone(196, 0.9, 'sawtooth', 0.045); tone(392, 1.0, 'sine', 0.055, 0.1); }
-  };
+  // Render one quote's audio identity at a given energy level.
+  function voiceQuote(a, energy) {
+    if (!ctx || muted || !gestureSeen) return;
+    const recipe = RECIPES[a.profile] || RECIPES['warm-bell'];
+    const pitch = clamp(Number(a.pitchHz) || 220, 55, 1200);
+    const cutoff = clamp(Number(a.filterCutoff) || 1600, 120, 8000);
+    const decay = clamp(Number(a.decayMs) || 700, 180, 1600) / 1000;
+    const baseType = oscType(a.texture, 'sine');
+    const dur = decay * recipe.dur;
+    const level = energy === 'reroll' ? 0.15 : 0.11;
 
-  function hash(s){ let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return h; }
+    for (let i = 0; i < recipe.partials.length; i++) {
+      const p = recipe.partials[i];
+      const type = i === 0 ? baseType : 'sine';
+      const gain = p[1] * (level / 0.11);
+      tone(pitch * p[0], dur, type, gain, p[2] || 0, cutoff, recipe.filter, i === 0 ? 0 : (i % 2 ? 3 : -3));
+    }
+    if (recipe.noise > 0) {
+      noiseBurst(Math.min(0.55, dur * 0.6), recipe.noise * (energy === 'reroll' ? 0.42 : 0.32), cutoff * 0.85, 0, a.texture === 'air' ? 'bandpass' : recipe.filter);
+    }
+  }
+
   function playReroll(q) {
-    const effect = (q && q.theme && q.theme.canvasEffect) ? q.theme.canvasEffect : (q || 'cosmic-dust');
-    unlock();
-    const h = hash((q && q.id) ? q.id : String(effect));
-    noise(0.2 + (h%5)*0.04, 0.05 + (h%4)*0.02);
-    const cue = cueMap[effect] || cueMap['cosmic-dust'];
-    const profile = (q && q.theme && q.theme.audioProfile) ? q.theme.audioProfile : 'warm-bell';
-    const profileParams = {
-      'warm-bell': { type:'sine', mult:1.0, tail:0.6 },
-      'cold-glass': { type:'triangle', mult:1.25, tail:0.4 },
-      'dark-drone': { type:'sawtooth', mult:0.5, tail:1.0 },
-      'bright-chime': { type:'sine', mult:2.0, tail:0.3 },
-      'breath-noise': { type:'square', mult:0.8, tail:0.5 },
-      'metallic-ping': { type:'triangle', mult:1.5, tail:0.25 },
-      'velvet-hum': { type:'triangle', mult:0.75, tail:0.8 },
-      'glass-drop': { type:'sine', mult:1.8, tail:0.28 }
-    }[profile] || { type:'sine', mult:1.0, tail:0.5 };
-    const baseFreq = 180 + (h % 420);
+    currentAudio = q ? resolveAudio(q) : resolveAudio(null);
+    const c = unlock();
+    if (!c || muted) return;
     schedule(() => {
-      if (muted) return;
-      cue();
-      tone(baseFreq*profileParams.mult, 0.3 + profileParams.tail*0.3, profileParams.type, 0.07, 0.0);
-      tone(baseFreq*profileParams.mult*1.5, profileParams.tail, 'sine', 0.04, 0.08);
-    }, 120);
+      if (muted || !ctx) return;
+      // Soft transition whoosh shaped by the incoming quote's filter cutoff.
+      const a = currentAudio;
+      const whoosh = clamp((Number(a.decayMs) || 700) / 1000, 0.22, 0.5);
+      noiseBurst(whoosh, 0.045, clamp(Number(a.filterCutoff) || 1600, 300, 6000), 0, 'bandpass');
+      voiceQuote(a, 'reroll');
+    }, 90);
   }
 
-  function playReveal() {
-    if (muted || !unlocked) return;
-    tone(880, 0.15, 'sine', 0.05);
+  function playReveal(q) {
+    const a = resolveAudio(q || null);
+    currentAudio = a;
+    if (muted || !gestureSeen) return;
+    const c = unlock();
+    if (!c) return;
+    schedule(() => {
+      if (muted || !ctx) return;
+      voiceQuote(a, 'reveal');
+    }, 60);
   }
 
   function setMuted(v) {
-    muted = v;
-    localStorage.setItem('qm_muted', v ? '1' : '0');
-    if (master) master.gain.value = v ? 0 : 0.35;
+    muted = !!v;
+    try { localStorage.setItem('qm_muted', muted ? '1' : '0'); } catch (e) {}
+    if (master) master.gain.value = muted ? 0 : 0.34;
+    if (muted) cancelPending();
     updateBtn();
   }
 
@@ -132,19 +243,32 @@
     if (!b) return;
     b.textContent = muted ? '🔇' : '🔊';
     b.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    b.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
   }
 
-  // respect reduced motion -> default muted? Just disable cues if reduced.
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduced) muted = true;
+  function getState() {
+    return {
+      muted,
+      unlocked: gestureSeen,
+      contextState: ctx ? ctx.state : 'none',
+      pending: pendingTimers.size,
+      activeVoices: activeVoices.size,
+      profile: currentAudio ? currentAudio.profile : null,
+      texture: currentAudio ? currentAudio.texture : null
+    };
+  }
 
-  // unlock on first gesture
-  function onGesture() { unlock(); window.removeEventListener('pointerdown', onGesture); window.removeEventListener('keydown', onGesture); }
-  window.addEventListener('pointerdown', onGesture, { once: true });
-  window.addEventListener('keydown', onGesture, { once: true });
+  window.AudioEngine = {
+    playReroll,
+    playReveal,
+    toggleMuted,
+    setMuted,
+    cancelPending,
+    isMuted: () => muted,
+    getState,
+    profiles: Object.keys(RECIPES)
+  };
 
-  window.AudioEngine = { playReroll, playReveal, toggleMuted, setMuted, cancelPending, isMuted: () => muted };
-
-  // init button after DOM
-  document.addEventListener('DOMContentLoaded', updateBtn);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', updateBtn);
+  else updateBtn();
 })();

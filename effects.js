@@ -1,22 +1,24 @@
-// Canvas background engine with 12 distinct scenes and 8 pointer modes.
+// Canvas compositor: 48 distinct procedural scenes + 16 pointer modes.
 (function () {
   const canvas = document.getElementById('bg-canvas');
   const ctx = canvas.getContext('2d');
   const TAU = Math.PI * 2;
-  const INK = { r: 245, g: 241, b: 232 };
 
   const CURSOR_MODES = [
     'magnetic-rift', 'prism-shift', 'ember-wake', 'ink-repel',
-    'spotlight-carve', 'parallax-tilt', 'orbit-pull', 'ripple-touch'
+    'spotlight-carve', 'parallax-tilt', 'orbit-pull', 'ripple-touch',
+    'lens-focus', 'shear-warp', 'comet-tail', 'grid-snap',
+    'ink-bloom', 'echo-rings', 'crosshair', 'vortex-spin'
   ];
 
   let raf = null;
   let rafToken = 0;
-  let effect = null;
-  let palette = { bg: '#0a0a0f', surface: '#13131a', accent: '#d4af37' };
-  let params = { density: 60, speed: 0.75 };
+  let sceneName = null;
+  let palette = { bg: '#0a0a0f', surface: '#13131a', ink: '#f5f1e8', keyword: '#d4af37', accent: '#d4af37', border: '#2a2a3d' };
+  let params = { density: 60, speed: 0.75, scale: 1, angle: 0, layers: 4 };
   let cursorMode = 'magnetic-rift';
-  let particles = [];
+  let intensity = 1;
+  let S = {};
   let cursorParticles = [];
   let running = false;
   let pointer = { x: -9999, y: -9999, active: false };
@@ -24,6 +26,53 @@
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
   function rand(lo, hi) { return lo + Math.random() * (hi - lo); }
+  function hexToRgb(hex) {
+    const h = String(hex || '#888888').replace('#', '');
+    const n = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+  }
+  function rgba(c, a) { return 'rgba(' + c.r + ',' + c.g + ',' + c.b + ',' + a + ')'; }
+  function mix(c1, c2, t) {
+    return {
+      r: Math.round(c1.r + (c2.r - c1.r) * t),
+      g: Math.round(c1.g + (c2.g - c1.g) * t),
+      b: Math.round(c1.b + (c2.b - c1.b) * t)
+    };
+  }
+  function pal() {
+    return {
+      bg: hexToRgb(palette.bg), surface: hexToRgb(palette.surface),
+      ink: hexToRgb(palette.ink), keyword: hexToRgb(palette.keyword),
+      accent: hexToRgb(palette.accent), border: hexToRgb(palette.border)
+    };
+  }
+  function clear(w, h) { ctx.clearRect(0, 0, w, h); }
+  function line(x1, y1, x2, y2, color, width) {
+    ctx.strokeStyle = color; ctx.lineWidth = width || 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  function circle(x, y, r, fill, stroke, lw) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, TAU);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  }
+  function poly(pts, fill, stroke, lw) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      if (i === 0) ctx.moveTo(pts[i][0], pts[i][1]); else ctx.lineTo(pts[i][0], pts[i][1]);
+    }
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
+  }
+  function glow(x, y, r, c, a) {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rgba(c, a)); g.addColorStop(1, rgba(c, 0));
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  function spd() { return 0.35 + params.speed; }
+  function sc() { return params.scale || 1; }
+  function ang() { return (params.angle || 0) * Math.PI / 180; }
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -32,695 +81,1095 @@
     canvas.style.width = window.innerWidth + 'px';
     canvas.style.height = window.innerHeight + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (sceneName && inits[sceneName]) inits[sceneName]();
   }
   window.addEventListener('resize', resize);
   resize();
 
-  function hexToRgb(hex) {
-    const h = hex.replace('#', '');
-    const n = parseInt(h, 16);
-    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-  }
-  function rgba(c, alpha) {
-    return `rgba(${c.r},${c.g},${c.b},${alpha})`;
-  }
-  function mixRgb(c1, c2, t) {
-    return {
-      r: Math.round(c1.r + (c2.r - c1.r) * t),
-      g: Math.round(c1.g + (c2.g - c1.g) * t),
-      b: Math.round(c1.b + (c2.b - c1.b) * t)
-    };
-  }
-
-  // ---------- embers ----------
+  // ---------- 01 embers ----------
   function initEmbers() {
-    particles = [];
+    S = { p: [] };
     const n = clamp(Math.round(params.density + 16), 20, 130);
-    for (let i = 0; i < n; i++) {
-      particles.push({
-        x: Math.random() * window.innerWidth,
-        y: window.innerHeight + Math.random() * 100,
-        r: 1 + Math.random() * 2.5,
-        vy: -(0.35 + Math.random() * 1.25),
-        vx: (Math.random() - 0.5) * 0.6,
-        life: Math.random(),
-        flicker: Math.random() * TAU
-      });
-    }
+    for (let i = 0; i < n; i++) S.p.push({ x: Math.random() * innerWidth, y: innerHeight + Math.random() * 100, r: 1 + Math.random() * 2.5, vy: -(0.35 + Math.random() * 1.25), vx: (Math.random() - 0.5) * 0.6, life: Math.random(), f: Math.random() * TAU });
   }
   function drawEmbers(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const a = hexToRgb(palette.accent);
-    const sp = params.speed;
-    for (const p of particles) {
-      p.x += p.vx + Math.sin(t * 0.001 * sp + p.flicker) * 0.3;
-      p.y += p.vy * (0.55 + sp * 0.55);
-      p.life += 0.004 * (0.6 + sp);
-      p.flicker += 0.05 * sp;
-      if (p.y < -20 || p.life > 1) {
-        p.x = Math.random() * w;
-        p.y = h + Math.random() * 60;
-        p.life = 0;
-      }
-      const alpha = (1 - p.life) * 0.85;
-      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4);
-      grad.addColorStop(0, rgba(a, alpha));
-      grad.addColorStop(1, rgba(a, 0));
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * 4, 0, TAU);
-      ctx.fill();
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.p) {
+      q.x += q.vx + Math.sin(t * 0.001 * s + q.f) * 0.3; q.y += q.vy * (0.55 + s * 0.55); q.life += 0.004 * (0.6 + s); q.f += 0.05 * s;
+      if (q.y < -20 || q.life > 1) { q.x = Math.random() * w; q.y = h + Math.random() * 60; q.life = 0; }
+      glow(q.x, q.y, q.r * 4 * sc(), p.keyword, (1 - q.life) * 0.85);
     }
   }
 
-  // ---------- cosmic-dust ----------
+  // ---------- 02 cosmic-dust ----------
   function initCosmic() {
-    particles = [];
+    S = { p: [] };
     const n = clamp(Math.round(40 + params.density * 1.15), 40, 150);
-    for (let i = 0; i < n; i++) {
-      particles.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        r: 0.5 + Math.random() * 1.6,
-        vx: (Math.random() - 0.5) * 0.3,
-        vy: (Math.random() - 0.5) * 0.3,
-        tw: Math.random() * TAU
-      });
-    }
+    for (let i = 0; i < n; i++) S.p.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, r: 0.5 + Math.random() * 1.6, vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3, tw: Math.random() * TAU });
   }
   function drawCosmic(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const a = hexToRgb(palette.accent);
-    const sp = params.speed;
-    const linkDist = 100 + params.density * 0.35;
-    ctx.lineWidth = 1;
-    for (let i = 0; i < particles.length; i++) {
-      for (let j = i + 1; j < particles.length; j++) {
-        const dx = particles[i].x - particles[j].x;
-        const dy = particles[i].y - particles[j].y;
-        const d = Math.hypot(dx, dy);
-        if (d < linkDist) {
-          ctx.strokeStyle = rgba(a, (1 - d / linkDist) * 0.22);
-          ctx.beginPath();
-          ctx.moveTo(particles[i].x, particles[i].y);
-          ctx.lineTo(particles[j].x, particles[j].y);
-          ctx.stroke();
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const link = 100 + params.density * 0.35;
+    for (let i = 0; i < S.p.length; i++) for (let j = i + 1; j < S.p.length; j++) {
+      const a = S.p[i], b = S.p[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (d < link) line(a.x, a.y, b.x, b.y, rgba(p.accent, (1 - d / link) * 0.22), 1);
+    }
+    for (const q of S.p) {
+      q.x += q.vx * (0.4 + s); q.y += q.vy * (0.4 + s); q.tw += 0.02 * (0.5 + s);
+      if (q.x < 0) q.x = w; if (q.x > w) q.x = 0; if (q.y < 0) q.y = h; if (q.y > h) q.y = 0;
+      circle(q.x, q.y, q.r * sc(), rgba(p.keyword, 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(q.tw))));
+    }
+  }
+
+  // ---------- 03 aurora-pulse ----------
+  function initAurora() { S = { t: 0 }; }
+  function drawAurora(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.0035 * (0.4 + s);
+    const bands = clamp(2 + Math.floor(params.density / 28), 2, 5), amp = (36 + params.density * 0.45) * sc();
+    for (let i = 0; i < bands; i++) {
+      const yb = h * (0.2 + (i / bands) * 0.56);
+      ctx.beginPath(); ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 10) {
+        const y = yb + Math.sin(x * 0.003 + S.t * (1 + i * 0.4) + i * 1.7) * amp * 0.45 + Math.sin(S.t * 0.7 + i) * 30;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h); ctx.closePath();
+      const g = ctx.createLinearGradient(0, yb - 90, 0, h);
+      g.addColorStop(0, rgba(i % 2 ? p.keyword : p.accent, Math.max(0.05, 0.2 - i * 0.03)));
+      g.addColorStop(1, rgba(p.surface, 0));
+      ctx.fillStyle = g; ctx.fill();
+    }
+  }
+
+  // ---------- 04 geometric-void ----------
+  function initGeom() {
+    S = { sh: [] };
+    const n = clamp(Math.floor(params.density / 3.2), 8, 28);
+    for (let i = 0; i < n; i++) S.sh.push({ x: Math.random() * innerWidth, y: Math.random() * innerHeight, size: (20 + Math.random() * (40 + params.density * 0.3)) * sc(), rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 0.02, sides: 3 + Math.floor(Math.random() * 4), ph: Math.random() * TAU });
+  }
+  function drawGeom(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.sh) {
+      q.rot += q.vr * (0.4 + s); q.ph += 0.01 * (0.5 + s);
+      const r = q.size * (1 + 0.15 * Math.sin(q.ph));
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot);
+      ctx.beginPath();
+      for (let i = 0; i < q.sides; i++) { const a = (i / q.sides) * TAU; const x = Math.cos(a) * r, y = Math.sin(a) * r; if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+      ctx.closePath(); ctx.strokeStyle = rgba(i2(q, p), 0.34); ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function i2(q, p) { return q.sides % 2 ? p.accent : p.keyword; }
+
+  // ---------- 05 rain-streaks ----------
+  function initRain() {
+    S = { d: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(Math.round(34 + params.density * 1.45), 40, 170);
+    for (let i = 0; i < n; i++) { const l = Math.random(); S.d.push({ x: Math.random() * w * 1.2, y: Math.random() * (h + 120) - 120, l, len: 12 + l * 26, vy: 6 + l * 10 }); }
+  }
+  function drawRain(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const a = ang(); ctx.lineCap = 'round';
+    for (const q of S.d) {
+      const vy = q.vy * (0.45 + s * 0.65), vx = -vy * 0.2 + Math.sin(a) * 3;
+      q.x += vx; q.y += vy;
+      if (q.y > h + 40) { q.y = -q.len - rand(0, 90); q.x = rand(-10, w * 1.15); }
+      if (q.x < -40) q.x = w + 30;
+      line(q.x, q.y, q.x - vx * (q.len / Math.max(1, vy)) * 2.4, q.y - q.len, rgba(p.accent, 0.12 + q.l * 0.3), 0.8 + q.l * 1.4);
+    }
+  }
+
+  // ---------- 06 orbit-rings ----------
+  function initOrbit() { S = { t: 0 }; }
+  function drawOrbit(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.002 * (0.4 + s);
+    const base = Math.min(w, h) * 0.86 * sc(), rings = clamp(3 + Math.floor(params.density / 25), 3, 7), nodes = clamp(Math.floor(params.density / 16), 3, 6);
+    ctx.save(); ctx.translate(w * 0.5, h * 0.5);
+    for (let i = 0; i < rings; i++) {
+      const rx = base * (0.16 + i * 0.09), ry = rx * (0.34 + 0.1 * Math.sin(S.t * 0.9 + i * 1.3)), dir = i % 2 ? 1 : -1;
+      ctx.save(); ctx.rotate(dir * S.t * (0.6 + i * 0.16) + i * 0.55);
+      ctx.strokeStyle = rgba(i % 2 ? p.keyword : p.accent, Math.max(0.08, 0.22 - i * 0.018)); ctx.lineWidth = 1.1;
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.stroke();
+      for (let j = 0; j < nodes; j++) {
+        const a = S.t * (1.1 + i * 0.18) * dir + (j / nodes) * TAU;
+        circle(Math.cos(a) * rx, Math.sin(a) * ry, 1.4 + (j % 3) * 0.7, rgba(p.keyword, 0.42 + 0.12 * (j % 2)));
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  // ---------- 07 ash-drift ----------
+  function initAsh() {
+    S = { p: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(Math.round(params.density + 10), 24, 124);
+    for (let i = 0; i < n; i++) S.p.push({ x: Math.random() * w, y: Math.random() * h, r: 0.8 + Math.random() * 2.1, vx: rand(-0.5, 0.25), vy: rand(-0.12, 0.34), ph: Math.random() * TAU, sw: rand(0.25, 0.85) });
+  }
+  function drawAsh(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.p) {
+      q.x += q.vx * (0.3 + s * 0.5) + Math.sin(t * 0.0008 * s + q.ph) * 0.35 * q.sw; q.y += q.vy * (0.25 + s * 0.5);
+      if (q.x < -10) q.x = w + 8; if (q.x > w + 10) q.x = -8; if (q.y < -10) q.y = h + 8; if (q.y > h + 10) q.y = -8;
+      const tw = 0.5 + 0.5 * Math.sin(q.ph + t * 0.001 * (0.5 + s));
+      circle(q.x, q.y, q.r * sc(), rgba(p.keyword, 0.12 + tw * 0.3));
+      circle(q.x - q.r * 0.2, q.y - q.r * 0.2, q.r * 0.5 * sc(), rgba(p.ink, 0.06 + tw * 0.1));
+    }
+  }
+
+  // ---------- 08 grid-pulse ----------
+  function initGrid() { S = { t: 0 }; }
+  function drawGrid(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.008 * (0.35 + s);
+    const spacing = clamp(74 - params.density * 0.36, 34, 66) * sc(), cx = w * 0.5, cy = h * 0.5, span = Math.hypot(w, h) * 0.55;
+    const pa = (S.t * 150) % span, pb = (pa + span * 0.5) % span;
+    const xo = (w * 0.5) % spacing, yo = (h * 0.5) % spacing;
+    for (let x = -spacing + xo; x <= w + spacing; x += spacing) {
+      const d = Math.abs(x - cx), q = Math.exp(-Math.pow((d - pa) / 58, 2)) + 0.55 * Math.exp(-Math.pow((d - pb) / 46, 2));
+      line(x, 0, x, h, rgba(p.accent, 0.055 + q * 0.34), 1);
+    }
+    for (let y = -spacing + yo; y <= h + spacing; y += spacing) {
+      const d = Math.abs(y - cy), q = Math.exp(-Math.pow((d - pa) / 58, 2)) + 0.55 * Math.exp(-Math.pow((d - pb) / 46, 2));
+      line(0, y, w, y, rgba(p.accent, 0.055 + q * 0.34), 1);
+    }
+  }
+
+  // ---------- 09 nebula-bloom ----------
+  function initNebula() {
+    S = { b: [], t: 0 };
+    const w = innerWidth, h = innerHeight, n = clamp(4 + Math.floor(params.density / 14), 4, 10);
+    for (let i = 0; i < n; i++) S.b.push({ x: Math.random() * w, y: Math.random() * h, r: (130 + Math.random() * Math.min(w, h) * 0.26) * sc(), tint: Math.random(), ph: Math.random() * TAU, vx: rand(-0.14, 0.14), vy: rand(-0.12, 0.12) });
+  }
+  function drawNebula(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.004 * (0.35 + s);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const q of S.b) {
+      q.x += q.vx * (0.4 + s); q.y += q.vy * (0.4 + s);
+      if (q.x < -q.r) q.x = w + q.r; if (q.x > w + q.r) q.x = -q.r; if (q.y < -q.r) q.y = h + q.r; if (q.y > h + q.r) q.y = -q.r;
+      const r = q.r * (1 + 0.16 * Math.sin(S.t + q.ph)), col = q.tint < 0.55 ? p.keyword : mix(p.accent, p.ink, 0.45);
+      const a = 0.075 + 0.045 * (0.5 + 0.5 * Math.sin(S.t * 1.3 + q.ph));
+      const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
+      g.addColorStop(0, rgba(col, a)); g.addColorStop(0.5, rgba(col, a * 0.38)); g.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = g; ctx.fillRect(q.x - r, q.y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  // ---------- 10 tide-lines ----------
+  function initTide() { S = { t: 0 }; }
+  function drawTide(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.003 * (0.4 + s);
+    const lines = clamp(5 + Math.floor(params.density / 12), 5, 12);
+    for (let i = 0; i < lines; i++) {
+      const k = i / (lines - 1), by = h * (0.2 + k * 0.64), amp = (10 + (i % 4) * 5 + params.density * 0.13) * sc();
+      ctx.beginPath();
+      for (let x = 0; x <= w; x += 12) {
+        const y = by + Math.sin(x * 0.006 + S.t * (1.2 + i * 0.12) + i * 0.8) * amp + Math.sin(x * 0.013 - S.t * 1.7 + i * 0.4) * amp * 0.35;
+        if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgba(i % 2 ? p.keyword : p.accent, 0.08 + k * 0.24); ctx.lineWidth = 1 + (i % 3) * 0.35; ctx.stroke();
+    }
+  }
+
+  // ---------- 11 spark-rain ----------
+  function initSpark() {
+    S = { p: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(Math.round(params.density * 1.05 + 8), 20, 110);
+    for (let i = 0; i < n; i++) { const l = Math.random(); S.p.push({ x: Math.random() * w, y: Math.random() * (h + 120) - 120, r: 1 + l * 1.8, vy: 3.2 + l * 4.2, vx: rand(-0.45, 0.45), len: 9 + l * 20, tw: Math.random() * TAU, life: Math.random() }); }
+  }
+  function drawSpark(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const soft = mix(p.keyword, p.ink, 0.55); ctx.lineCap = 'round';
+    for (const q of S.p) {
+      q.x += q.vx; q.y += q.vy * (0.45 + s * 0.65); q.tw += 0.09 * (0.5 + s); q.life += 0.007 * (0.5 + s);
+      if (q.y > h + 30 || q.life > 1) { q.x = Math.random() * w; q.y = rand(-90, -10); q.life = 0; }
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(q.tw)), len = q.len * (0.7 + s * 0.35);
+      const g = ctx.createLinearGradient(q.x, q.y, q.x - q.vx * 3, q.y - len);
+      g.addColorStop(0, rgba(soft, 0.7 * tw)); g.addColorStop(1, rgba(p.keyword, 0));
+      ctx.strokeStyle = g; ctx.lineWidth = q.r * 0.85; ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - q.vx * 3, q.y - len); ctx.stroke();
+      circle(q.x, q.y, q.r * 0.72 * sc(), rgba(soft, 0.55 * tw));
+    }
+  }
+
+  // ---------- 12 eclipse-glow ----------
+  function initEclipse() { S = { t: 0 }; }
+  function drawEclipse(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.004 * (0.4 + s);
+    const bright = mix(p.keyword, p.ink, 0.42), cx = w * 0.74, cy = h * 0.27, R = Math.min(w, h) * clamp(0.125 + params.density * 0.0007, 0.125, 0.2) * sc();
+    glow(cx, cy, R * 4.4, p.keyword, 0.36);
+    const rays = clamp(12 + Math.floor(params.density / 4), 14, 36);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(S.t * 0.4);
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * TAU, len = R * (1.16 + 0.16 * Math.sin(S.t * 2 + i * 1.7));
+      line(Math.cos(a) * R * 1.05, Math.sin(a) * R * 1.05, Math.cos(a) * len, Math.sin(a) * len, rgba(p.accent, 0.2), 1.2);
+    }
+    ctx.restore();
+    circle(cx, cy, R, null, rgba(bright, 0.82), 2);
+    circle(cx, cy, R - 1.2, rgba(p.bg, 1));
+  }
+
+  // ---------- 13 horizon-bars ----------
+  function initHorizon() { S = { t: 0 }; }
+  function drawHorizon(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.006 * (0.4 + s);
+    const hy = h * 0.62, bars = clamp(6 + Math.floor(params.density / 10), 6, 16);
+    const sunR = Math.min(w, h) * 0.12 * sc();
+    glow(w * 0.5, hy - sunR * 0.4, sunR * 3.2, p.keyword, 0.22);
+    circle(w * 0.5, hy - sunR * 0.4, sunR, rgba(p.keyword, 0.28), rgba(p.keyword, 0.55), 1.5);
+    for (let i = 0; i < bars; i++) {
+      const k = i / (bars - 1), y = hy + k * (h - hy) * 0.9;
+      const alpha = 0.05 + k * 0.22;
+      ctx.fillStyle = rgba(i % 2 ? p.accent : p.keyword, alpha);
+      const bh = 2 + k * 5 * sc();
+      ctx.fillRect(0, y, w, bh);
+    }
+    line(0, hy, w, hy, rgba(p.ink, 0.25), 1);
+    for (let i = 0; i < 5; i++) {
+      const x = ((S.t * 40 * (i + 1)) % (w + 200)) - 100;
+      line(x, hy, x + 60, h, rgba(p.accent, 0.08), 1);
+    }
+  }
+
+  // ---------- 14 concentric-arcs ----------
+  function initArcs() { S = { t: 0 }; }
+  function drawArcs(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.006 * (0.4 + s);
+    const cx = w * 0.08, cy = h * 0.92, maxR = Math.hypot(w, h) * 1.05 * sc();
+    const n = clamp(5 + Math.floor(params.density / 12), 5, 14);
+    for (let i = 0; i < n; i++) {
+      const r = maxR * ((i + ((S.t * 0.35) % 1)) / n);
+      ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI * 0.5, 0);
+      ctx.strokeStyle = rgba(i % 2 ? p.keyword : p.accent, 0.1 + (i / n) * 0.25);
+      ctx.lineWidth = 1.2 + (i % 3) * 0.6; ctx.stroke();
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = -Math.PI * 0.5 + ((S.t * 0.4 + i * 0.33) % 1) * Math.PI * 0.5;
+      const r = maxR * 0.72;
+      circle(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 3 * sc(), rgba(p.keyword, 0.6));
+    }
+  }
+
+  // ---------- 15 diagonal-hatch ----------
+  function initHatch() { S = { t: 0 }; }
+  function drawHatch(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.008 * (0.4 + s);
+    const gap = clamp(34 - params.density * 0.14, 14, 30) * sc(), a = ang() || -0.6;
+    ctx.save(); ctx.translate(w * 0.5, h * 0.5); ctx.rotate(a);
+    const span = Math.hypot(w, h) * 1.2;
+    for (let x = -span; x <= span; x += gap) {
+      const wave = 0.5 + 0.5 * Math.sin(x * 0.02 + S.t * 2);
+      line(x, -span, x, span, rgba(x % (gap * 3) < gap ? p.keyword : p.accent, 0.06 + wave * 0.16), 1 + wave * 1.4);
+    }
+    ctx.restore();
+  }
+
+  // ---------- 16 dot-matrix ----------
+  function initDots() { S = { t: 0 }; }
+  function drawDots(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.02 * (0.4 + s);
+    const gap = clamp(42 - params.density * 0.18, 20, 38) * sc();
+    const cols = Math.ceil(w / gap) + 1, rows = Math.ceil(h / gap) + 1;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const x = c * gap, y = r * gap;
+      const wave = 0.5 + 0.5 * Math.sin(S.t + c * 0.35 + r * 0.22);
+      const rad = (1.2 + wave * 2.6) * sc();
+      circle(x, y, rad, rgba((c + r) % 5 === 0 ? p.keyword : p.accent, 0.12 + wave * 0.34));
+    }
+  }
+
+  // ---------- 17 topographic ----------
+  function initTopo() { S = { t: 0 }; }
+  function drawTopo(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.003 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, rings = clamp(6 + Math.floor(params.density / 9), 6, 16);
+    for (let i = 0; i < rings; i++) {
+      const base = (Math.min(w, h) * 0.06 + i * Math.min(w, h) * 0.045) * sc();
+      ctx.beginPath();
+      for (let k = 0; k <= 64; k++) {
+        const a = (k / 64) * TAU;
+        const wob = 1 + 0.16 * Math.sin(a * 3 + i * 0.7 + S.t) + 0.08 * Math.sin(a * 5 - S.t * 1.3 + i);
+        const x = cx + Math.cos(a) * base * wob * 1.25, y = cy + Math.sin(a) * base * wob * 0.82;
+        if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath(); ctx.strokeStyle = rgba(i % 3 === 0 ? p.keyword : p.accent, 0.1 + (i / rings) * 0.22); ctx.lineWidth = 1 + (i % 2) * 0.5; ctx.stroke();
+    }
+  }
+
+  // ---------- 18 sunburst-rays ----------
+  function initSunburst() { S = { t: 0 }; }
+  function drawSunburst(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.0025 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, rays = clamp(18 + Math.floor(params.density / 2.4), 20, 64), R = Math.hypot(w, h) * 0.62;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(S.t);
+    for (let i = 0; i < rays; i++) {
+      const a = (i / rays) * TAU, len = R * (0.45 + 0.55 * (0.5 + 0.5 * Math.sin(i * 1.7 + S.t * 3)));
+      line(Math.cos(a) * 40 * sc(), Math.sin(a) * 40 * sc(), Math.cos(a) * len, Math.sin(a) * len, rgba(i % 3 === 0 ? p.keyword : p.accent, 0.07 + (i % 5) * 0.025), 1 + (i % 4) * 0.4);
+    }
+    ctx.restore();
+    glow(cx, cy, 180 * sc(), p.keyword, 0.14);
+  }
+
+  // ---------- 19 bokeh-field ----------
+  function initBokeh() {
+    S = { b: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(12 + Math.floor(params.density / 4), 14, 40);
+    for (let i = 0; i < n; i++) S.b.push({ x: Math.random() * w, y: Math.random() * h, r: (18 + Math.random() * 70) * sc(), vx: rand(-0.25, 0.25), vy: rand(-0.2, 0.2), ph: Math.random() * TAU, tint: Math.random() });
+  }
+  function drawBokeh(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const q of S.b) {
+      q.x += q.vx * (0.4 + s); q.y += q.vy * (0.4 + s); q.ph += 0.01 * (0.5 + s);
+      if (q.x < -q.r) q.x = w + q.r; if (q.x > w + q.r) q.x = -q.r; if (q.y < -q.r) q.y = h + q.r; if (q.y > h + q.r) q.y = -q.r;
+      const r = q.r * (1 + 0.1 * Math.sin(q.ph));
+      circle(q.x, q.y, r, rgba(q.tint < 0.5 ? p.keyword : p.accent, 0.05 + 0.04 * (0.5 + 0.5 * Math.sin(q.ph))), rgba(q.tint < 0.5 ? p.keyword : p.accent, 0.16), 1.2);
+    }
+    ctx.restore();
+  }
+
+  // ---------- 20 scanlines ----------
+  function initScan() { S = { t: 0 }; }
+  function drawScan(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.02 * (0.4 + s);
+    const gap = clamp(8 - params.density * 0.02, 4, 7) * sc();
+    for (let y = 0; y < h; y += gap) line(0, y, w, y, rgba(p.accent, 0.05 + 0.03 * Math.sin(y * 0.05 + S.t)), 1);
+    const bandY = ((S.t * 90) % (h + 200)) - 100;
+    const g = ctx.createLinearGradient(0, bandY - 80, 0, bandY + 80);
+    g.addColorStop(0, rgba(p.keyword, 0)); g.addColorStop(0.5, rgba(p.keyword, 0.16)); g.addColorStop(1, rgba(p.keyword, 0));
+    ctx.fillStyle = g; ctx.fillRect(0, bandY - 80, w, 160);
+    for (let i = 0; i < 3; i++) line(0, h * (0.2 + i * 0.3), w, h * (0.2 + i * 0.3), rgba(p.ink, 0.06), 1);
+  }
+
+  // ---------- 21 constellation-web ----------
+  function initConstellation() {
+    S = { stars: [], links: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(14 + Math.floor(params.density / 5), 16, 34);
+    for (let i = 0; i < n; i++) S.stars.push({ x: Math.random() * w, y: Math.random() * h, r: 1 + Math.random() * 2.2, ph: Math.random() * TAU });
+    for (let i = 0; i < n; i++) {
+      let best = -1, bd = 1e9;
+      for (let j = 0; j < n; j++) if (j !== i) { const d = Math.hypot(S.stars[i].x - S.stars[j].x, S.stars[i].y - S.stars[j].y); if (d < bd) { bd = d; best = j; } }
+      if (best >= 0 && bd < Math.min(w, h) * 0.34) S.links.push([i, best]);
+    }
+  }
+  function drawConstellation(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const [i, j] of S.links) {
+      const a = S.stars[i], b = S.stars[j];
+      line(a.x, a.y, b.x, b.y, rgba(p.accent, 0.14 + 0.06 * Math.sin(t * 0.001 * s + i)), 1);
+    }
+    for (const q of S.stars) {
+      const tw = 0.5 + 0.5 * Math.sin(q.ph + t * 0.0015 * (0.5 + s));
+      glow(q.x, q.y, q.r * 6 * sc(), p.keyword, 0.25 + tw * 0.35);
+      circle(q.x, q.y, q.r * sc(), rgba(p.keyword, 0.55 + tw * 0.4));
+    }
+  }
+
+  // ---------- 22 ripples ----------
+  function initRipples() {
+    S = { pts: [] };
+    const w = innerWidth, h = innerHeight;
+    for (let i = 0; i < 3; i++) S.pts.push({ x: w * (0.2 + i * 0.3), y: h * (0.3 + (i % 2) * 0.4), ph: i * 0.33 });
+  }
+  function drawRipples(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const maxR = Math.min(w, h) * 0.55 * sc();
+    for (const q of S.pts) {
+      for (let i = 0; i < 5; i++) {
+        const k = ((t * 0.00018 * (0.4 + s) + q.ph + i * 0.2) % 1);
+        const r = k * maxR;
+        circle(q.x, q.y, r, null, rgba(i % 2 ? p.keyword : p.accent, (1 - k) * 0.34), 1.2 + (1 - k) * 1.2);
+      }
+      circle(q.x, q.y, 3 * sc(), rgba(p.keyword, 0.6));
+    }
+  }
+
+  // ---------- 23 prism-shards ----------
+  function initPrism() {
+    S = { sh: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(8 + Math.floor(params.density / 6), 10, 26);
+    for (let i = 0; i < n; i++) {
+      const cx = Math.random() * w, cy = Math.random() * h, r = (40 + Math.random() * 130) * sc(), a = Math.random() * TAU;
+      S.sh.push({ pts: [[cx + Math.cos(a) * r, cy + Math.sin(a) * r], [cx + Math.cos(a + 2.1) * r * 0.7, cy + Math.sin(a + 2.1) * r * 0.7], [cx + Math.cos(a + 4.2) * r * 0.85, cy + Math.sin(a + 4.2) * r * 0.85]], rot: Math.random() * TAU, vr: (Math.random() - 0.5) * 0.008, cx, cy, tint: Math.random(), ph: Math.random() * TAU });
+    }
+  }
+  function drawPrism(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.sh) {
+      q.rot += q.vr * (0.4 + s); q.ph += 0.01 * (0.5 + s);
+      ctx.save(); ctx.translate(q.cx, q.cy); ctx.rotate(q.rot); ctx.translate(-q.cx, -q.cy);
+      const col = q.tint < 0.5 ? p.keyword : p.accent;
+      poly(q.pts, rgba(col, 0.05 + 0.04 * Math.sin(q.ph)), rgba(col, 0.28), 1.1);
+      ctx.restore();
+    }
+  }
+
+  // ---------- 24 vertical-bars ----------
+  function initBars() {
+    S = { bars: [] };
+    const n = clamp(10 + Math.floor(params.density / 4), 12, 36);
+    for (let i = 0; i < n; i++) S.bars.push({ ph: Math.random() * TAU, sp: rand(0.6, 1.8), w: rand(0.3, 0.9) });
+  }
+  function drawBars(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const n = S.bars.length, gap = w / n;
+    for (let i = 0; i < n; i++) {
+      const q = S.bars[i], hh = h * (0.08 + 0.34 * (0.5 + 0.5 * Math.sin(t * 0.0012 * q.sp * (0.5 + s) + q.ph)));
+      const bw = gap * q.w * 0.7;
+      ctx.fillStyle = rgba(i % 3 === 0 ? p.keyword : p.accent, 0.1 + 0.16 * (hh / h));
+      ctx.fillRect(i * gap + (gap - bw) / 2, h - hh, bw, hh);
+    }
+    line(0, h * 0.86, w, h * 0.86, rgba(p.ink, 0.12), 1);
+  }
+
+  // ---------- 25 checker-fade ----------
+  function initChecker() { S = { t: 0 }; }
+  function drawChecker(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.004 * (0.4 + s);
+    const cell = clamp(64 - params.density * 0.3, 32, 60) * sc();
+    const cols = Math.ceil(w / cell) + 1, rows = Math.ceil(h / cell) + 1;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      if ((r + c) % 2) continue;
+      const fade = 0.5 + 0.5 * Math.sin(c * 0.28 + r * 0.22 - S.t * 2);
+      ctx.fillStyle = rgba((r + c) % 6 === 0 ? p.keyword : p.accent, 0.03 + fade * 0.12);
+      ctx.fillRect(c * cell, r * cell, cell - 2, cell - 2);
+    }
+  }
+
+  // ---------- 26 spiral-galaxy ----------
+  function initSpiral() {
+    S = { t: 0, p: [] };
+    const n = clamp(60 + params.density * 2, 80, 260);
+    for (let i = 0; i < n; i++) {
+      const arm = i % 3, k = i / n;
+      S.p.push({ arm, k, r: 0.08 + k * 0.9, a: arm * (TAU / 3) + k * 5.2 + rand(-0.12, 0.12), size: 0.8 + Math.random() * 2.2, tint: Math.random() });
+    }
+  }
+  function drawSpiral(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.0018 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, R = Math.min(w, h) * 0.46 * sc();
+    glow(cx, cy, R * 0.5, p.keyword, 0.16);
+    for (const q of S.p) {
+      const a = q.a + S.t * (1.1 - q.k * 0.5), r = q.r * R;
+      const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.62;
+      circle(x, y, q.size * sc(), rgba(q.tint < 0.6 ? p.keyword : p.accent, 0.25 + (1 - q.k) * 0.45));
+    }
+  }
+
+  // ---------- 27 ink-splatter ----------
+  function initInk() {
+    S = { blobs: [], drops: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(3 + Math.floor(params.density / 18), 4, 9);
+    for (let i = 0; i < n; i++) {
+      const pts = [], cx = Math.random() * w, cy = Math.random() * h, base = (30 + Math.random() * 90) * sc();
+      for (let k = 0; k < 14; k++) { const a = (k / 14) * TAU, r = base * (0.55 + Math.random() * 0.75); pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.8]); }
+      S.blobs.push({ pts, cx, cy, ph: Math.random() * TAU });
+    }
+    for (let i = 0; i < 40; i++) S.drops.push({ x: Math.random() * w, y: Math.random() * h, r: (1 + Math.random() * 4) * sc(), ph: Math.random() * TAU });
+  }
+  function drawInk(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const b of S.blobs) {
+      const pulse = 1 + 0.04 * Math.sin(t * 0.001 * (0.5 + s) + b.ph);
+      const pts = b.pts.map(([x, y]) => [b.cx + (x - b.cx) * pulse, b.cy + (y - b.cy) * pulse]);
+      poly(pts, rgba(p.keyword, 0.07), rgba(p.keyword, 0.22), 1.2);
+    }
+    for (const d of S.drops) circle(d.x, d.y, d.r, rgba(p.accent, 0.12 + 0.12 * (0.5 + 0.5 * Math.sin(d.ph + t * 0.001))));
+  }
+
+  // ---------- 28 paper-fibers ----------
+  function initFibers() {
+    S = { f: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(30 + Math.floor(params.density * 1.2), 40, 140);
+    for (let i = 0; i < n; i++) S.f.push({ x: Math.random() * w, y: Math.random() * h, len: (20 + Math.random() * 90) * sc(), a: rand(-0.5, 0.5), bend: rand(-0.4, 0.4), ph: Math.random() * TAU, tint: Math.random() });
+  }
+  function drawFibers(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.f) {
+      const sway = Math.sin(t * 0.0006 * (0.5 + s) + q.ph) * 0.12;
+      const x2 = q.x + Math.cos(q.a + sway) * q.len, y2 = q.y + Math.sin(q.a + sway) * q.len;
+      const mx = (q.x + x2) / 2 + Math.cos(q.a + 1.57) * q.len * q.bend, my = (q.y + y2) / 2 + Math.sin(q.a + 1.57) * q.len * q.bend;
+      ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.quadraticCurveTo(mx, my, x2, y2);
+      ctx.strokeStyle = rgba(q.tint < 0.5 ? p.accent : p.keyword, 0.1 + 0.08 * Math.sin(q.ph)); ctx.lineWidth = 0.8 + (q.tint * 0.8); ctx.stroke();
+    }
+  }
+
+  // ---------- 29 halftone-gradient ----------
+  function initHalftone() { S = { t: 0 }; }
+  function drawHalftone(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.01 * (0.4 + s);
+    const gap = clamp(26 - params.density * 0.1, 12, 22) * sc(), a = ang() || 0.35;
+    ctx.save(); ctx.translate(w * 0.5, h * 0.5); ctx.rotate(a);
+    const span = Math.hypot(w, h) * 0.7;
+    for (let y = -span; y <= span; y += gap) for (let x = -span; x <= span; x += gap) {
+      const k = 0.5 + 0.5 * Math.sin(x * 0.006 + y * 0.004 + S.t);
+      const r = (0.4 + k * gap * 0.42);
+      circle(x, y, r, rgba(k > 0.55 ? p.keyword : p.accent, 0.08 + k * 0.22));
+    }
+    ctx.restore();
+  }
+
+  // ---------- 30 circuit-traces ----------
+  function initCircuit() {
+    S = { paths: [], nodes: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(6 + Math.floor(params.density / 8), 8, 20);
+    for (let i = 0; i < n; i++) {
+      let x = Math.random() * w, y = Math.random() * h; const pts = [[x, y]];
+      for (let k = 0; k < 4; k++) { if (k % 2 === 0) x += rand(-160, 160); else y += rand(-120, 120); pts.push([x, y]); }
+      S.paths.push({ pts, ph: Math.random() * TAU, tint: Math.random() });
+      S.nodes.push({ x: pts[pts.length - 1][0], y: pts[pts.length - 1][1], ph: Math.random() * TAU });
+    }
+  }
+  function drawCircuit(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.paths) {
+      const a = 0.1 + 0.1 * (0.5 + 0.5 * Math.sin(t * 0.001 * (0.5 + s) + q.ph));
+      ctx.beginPath(); ctx.moveTo(q.pts[0][0], q.pts[0][1]);
+      for (let i = 1; i < q.pts.length; i++) ctx.lineTo(q.pts[i][0], q.pts[i][1]);
+      ctx.strokeStyle = rgba(q.tint < 0.5 ? p.accent : p.keyword, a); ctx.lineWidth = 1.2; ctx.stroke();
+    }
+    for (const n of S.nodes) {
+      const tw = 0.5 + 0.5 * Math.sin(t * 0.002 * (0.5 + s) + n.ph);
+      circle(n.x, n.y, 3.2 * sc(), rgba(p.keyword, 0.3 + tw * 0.4), rgba(p.keyword, 0.5), 1);
+    }
+  }
+
+  // ---------- 31 mountain-ridges ----------
+  function initRidges() { S = { t: 0 }; }
+  function drawRidges(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.002 * (0.4 + s);
+    const layers = clamp(3 + Math.floor(params.layers || 4), 3, 7);
+    for (let l = 0; l < layers; l++) {
+      const k = l / (layers - 1), baseY = h * (0.42 + k * 0.42), amp = (30 + k * 80) * sc();
+      ctx.beginPath(); ctx.moveTo(0, h);
+      for (let x = 0; x <= w; x += 16) {
+        const y = baseY - Math.abs(Math.sin(x * 0.004 + l * 1.7 + S.t * (0.6 + l * 0.2))) * amp - Math.sin(x * 0.011 + l) * amp * 0.25;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h); ctx.closePath();
+      ctx.fillStyle = rgba(l % 2 ? p.accent : p.keyword, 0.05 + k * 0.08); ctx.fill();
+      ctx.strokeStyle = rgba(l % 2 ? p.keyword : p.accent, 0.12 + k * 0.16); ctx.lineWidth = 1.2; ctx.stroke();
+    }
+  }
+
+  // ---------- 32 city-skyline ----------
+  function initCity() {
+    S = { b: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(14 + Math.floor(params.density / 4), 16, 40);
+    let x = -20;
+    for (let i = 0; i < n; i++) {
+      const bw = (18 + Math.random() * 48) * sc(), bh = (60 + Math.random() * 220) * sc();
+      S.b.push({ x, w: bw, h: bh, wins: Math.floor(bh / (18 * sc())), ph: Math.random() * TAU });
+      x += bw + rand(2, 14) * sc();
+    }
+    S.span = Math.max(x, w);
+  }
+  function drawCity(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const offset = ((t * 0.004 * (0.4 + s)) % S.span);
+    for (const b of S.b) {
+      const bx = ((b.x - offset) % S.span + S.span) % S.span - 40;
+      ctx.fillStyle = rgba(p.accent, 0.07); ctx.fillRect(bx, h - b.h, b.w, b.h);
+      ctx.strokeStyle = rgba(p.accent, 0.18); ctx.lineWidth = 1; ctx.strokeRect(bx, h - b.h, b.w, b.h);
+      for (let k = 0; k < b.wins; k++) {
+        if (Math.sin(k * 7.3 + b.ph + t * 0.001) > 0.1) {
+          ctx.fillStyle = rgba(p.keyword, 0.18 + 0.14 * Math.sin(k + b.ph));
+          ctx.fillRect(bx + b.w * 0.22, h - b.h + 10 * sc() + k * 18 * sc(), b.w * 0.2, 6 * sc());
+          ctx.fillRect(bx + b.w * 0.58, h - b.h + 10 * sc() + k * 18 * sc(), b.w * 0.2, 6 * sc());
         }
       }
     }
-    for (const p of particles) {
-      p.x += p.vx * (0.4 + sp);
-      p.y += p.vy * (0.4 + sp);
-      p.tw += 0.02 * (0.5 + sp);
-      if (p.x < 0) p.x = w; if (p.x > w) p.x = 0;
-      if (p.y < 0) p.y = h; if (p.y > h) p.y = 0;
-      const alpha = 0.4 + 0.6 * (0.5 + 0.5 * Math.sin(p.tw));
-      ctx.fillStyle = rgba(a, alpha);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, TAU);
-      ctx.fill();
-    }
   }
 
-  // ---------- aurora-pulse ----------
-  let auroraT = 0;
-  function initAurora() { auroraT = 0; }
-  function drawAurora(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const sp = params.speed;
-    auroraT += 0.0035 * (0.4 + sp);
-    const a = hexToRgb(palette.accent);
-    const b = hexToRgb(palette.surface);
-    const bands = clamp(2 + Math.floor(params.density / 28), 2, 5);
-    const amp = 36 + params.density * 0.45;
-    for (let i = 0; i < bands; i++) {
-      const yBase = h * (0.2 + (i / bands) * 0.56);
+  // ---------- 33 clock-ticks ----------
+  function initClock() { S = { t: 0 }; }
+  function drawClock(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.0015 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, R = Math.min(w, h) * 0.42 * sc(), ticks = clamp(36 + Math.floor(params.density / 2), 40, 90);
+    ctx.save(); ctx.translate(cx, cy);
+    for (let i = 0; i < ticks; i++) {
+      const a = (i / ticks) * TAU + S.t * 0.4, major = i % 5 === 0;
+      const r1 = R * (major ? 0.88 : 0.94), r2 = R;
+      line(Math.cos(a) * r1, Math.sin(a) * r1, Math.cos(a) * r2, Math.sin(a) * r2, rgba(major ? p.keyword : p.accent, major ? 0.4 : 0.2), major ? 2 : 1);
+    }
+    circle(0, 0, R, null, rgba(p.accent, 0.14), 1);
+    const ha = S.t * 2.4, ma = S.t * 12;
+    line(0, 0, Math.cos(ha) * R * 0.5, Math.sin(ha) * R * 0.5, rgba(p.keyword, 0.5), 2.4);
+    line(0, 0, Math.cos(ma) * R * 0.78, Math.sin(ma) * R * 0.78, rgba(p.keyword, 0.35), 1.6);
+    circle(0, 0, 4 * sc(), rgba(p.keyword, 0.6));
+    ctx.restore();
+  }
+
+  // ---------- 34 woven-lines ----------
+  function initWoven() { S = { t: 0 }; }
+  function drawWoven(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.004 * (0.4 + s);
+    const n = clamp(8 + Math.floor(params.density / 8), 10, 20);
+    for (let i = 0; i < n; i++) {
+      const yb = h * ((i + 0.5) / n);
       ctx.beginPath();
-      ctx.moveTo(0, h);
       for (let x = 0; x <= w; x += 10) {
-        const y = yBase
-          + Math.sin(x * 0.003 + auroraT * (1 + i * 0.4) + i * 1.7) * amp * 0.45
-          + Math.sin(auroraT * 0.7 + i) * 30;
-        ctx.lineTo(x, y);
-      }
-      ctx.lineTo(w, h);
-      ctx.closePath();
-      const grad = ctx.createLinearGradient(0, yBase - 90, 0, h);
-      grad.addColorStop(0, rgba(a, Math.max(0.05, 0.2 - i * 0.03)));
-      grad.addColorStop(1, rgba(b, 0));
-      ctx.fillStyle = grad;
-      ctx.fill();
-    }
-  }
-
-  // ---------- geometric-void ----------
-  let shapes = [];
-  function initGeom() {
-    shapes = [];
-    const n = clamp(Math.floor(params.density / 3.2), 8, 28);
-    for (let i = 0; i < n; i++) {
-      shapes.push({
-        x: Math.random() * window.innerWidth,
-        y: Math.random() * window.innerHeight,
-        size: 20 + Math.random() * (40 + params.density * 0.3),
-        rot: Math.random() * TAU,
-        vrot: (Math.random() - 0.5) * 0.02,
-        sides: 3 + Math.floor(Math.random() * 4),
-        phase: Math.random() * TAU
-      });
-    }
-  }
-  function drawGeom(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const a = hexToRgb(palette.accent);
-    const sp = params.speed;
-    for (const s of shapes) {
-      s.rot += s.vrot * (0.4 + sp);
-      s.phase += 0.01 * (0.5 + sp);
-      const pulse = 1 + 0.15 * Math.sin(s.phase);
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      ctx.rotate(s.rot);
-      ctx.strokeStyle = rgba(a, 0.34);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath();
-      for (let i = 0; i < s.sides; i++) {
-        const ang = (i / s.sides) * TAU;
-        const r = s.size * pulse;
-        const x = Math.cos(ang) * r;
-        const y = Math.sin(ang) * r;
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
-
-  // ---------- rain-streaks ----------
-  let rainDrops = [];
-  function initRain() {
-    rainDrops = [];
-    const w = window.innerWidth, h = window.innerHeight;
-    const n = clamp(Math.round(34 + params.density * 1.45), 40, 170);
-    for (let i = 0; i < n; i++) {
-      const layer = Math.random();
-      rainDrops.push({
-        x: Math.random() * w * 1.2,
-        y: Math.random() * (h + 120) - 120,
-        layer,
-        len: 12 + layer * 26,
-        vy: 6 + layer * 10
-      });
-    }
-  }
-  function drawRain(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const a = hexToRgb(palette.accent);
-    const sp = params.speed;
-    ctx.lineCap = 'round';
-    for (const p of rainDrops) {
-      const vy = p.vy * (0.45 + sp * 0.65);
-      const vx = -vy * 0.2;
-      p.x += vx;
-      p.y += vy;
-      if (p.y > h + 40) {
-        p.y = -p.len - rand(0, 90);
-        p.x = rand(-10, w * 1.15);
-      }
-      if (p.x < -40) p.x = w + 30;
-      ctx.strokeStyle = rgba(a, 0.12 + p.layer * 0.3);
-      ctx.lineWidth = 0.8 + p.layer * 1.4;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - vx * (p.len / Math.max(1, vy)) * 2.4, p.y - p.len);
-      ctx.stroke();
-    }
-  }
-
-  // ---------- orbit-rings ----------
-  let orbitT = 0;
-  function initOrbit() { orbitT = 0; }
-  function drawOrbit(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const sp = params.speed;
-    const a = hexToRgb(palette.accent);
-    orbitT += 0.002 * (0.4 + sp);
-    const base = Math.min(w, h) * 0.86;
-    const rings = clamp(3 + Math.floor(params.density / 25), 3, 7);
-    const nodes = clamp(Math.floor(params.density / 16), 3, 6);
-    ctx.save();
-    ctx.translate(w * 0.5, h * 0.5);
-    for (let i = 0; i < rings; i++) {
-      const rx = base * (0.16 + i * 0.09);
-      const ry = rx * (0.34 + 0.1 * Math.sin(orbitT * 0.9 + i * 1.3));
-      const dir = i % 2 ? 1 : -1;
-      ctx.save();
-      ctx.rotate(dir * orbitT * (0.6 + i * 0.16) + i * 0.55);
-      ctx.strokeStyle = rgba(a, Math.max(0.08, 0.22 - i * 0.018));
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, rx, ry, 0, 0, TAU);
-      ctx.stroke();
-      for (let j = 0; j < nodes; j++) {
-        const ang = orbitT * (1.1 + i * 0.18) * dir + (j / nodes) * TAU;
-        const px = Math.cos(ang) * rx;
-        const py = Math.sin(ang) * ry;
-        ctx.fillStyle = rgba(a, 0.42 + 0.12 * (j % 2));
-        ctx.beginPath();
-        ctx.arc(px, py, 1.4 + (j % 3) * 0.7, 0, TAU);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    ctx.restore();
-  }
-
-  // ---------- ash-drift ----------
-  let ash = [];
-  function initAsh() {
-    ash = [];
-    const w = window.innerWidth, h = window.innerHeight;
-    const n = clamp(Math.round(params.density + 10), 24, 124);
-    for (let i = 0; i < n; i++) {
-      ash.push({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: 0.8 + Math.random() * 2.1,
-        vx: rand(-0.5, 0.25),
-        vy: rand(-0.12, 0.34),
-        phase: Math.random() * TAU,
-        sway: rand(0.25, 0.85)
-      });
-    }
-  }
-  function drawAsh(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const a = hexToRgb(palette.accent);
-    const sp = params.speed;
-    for (const p of ash) {
-      p.x += p.vx * (0.3 + sp * 0.5) + Math.sin(t * 0.0008 * sp + p.phase) * 0.35 * p.sway;
-      p.y += p.vy * (0.25 + sp * 0.5);
-      if (p.x < -10) p.x = w + 8; if (p.x > w + 10) p.x = -8;
-      if (p.y < -10) p.y = h + 8; if (p.y > h + 10) p.y = -8;
-      const tw = 0.5 + 0.5 * Math.sin(p.phase + t * 0.001 * (0.5 + sp));
-      ctx.fillStyle = rgba(a, 0.12 + tw * 0.3);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = rgba(INK, 0.06 + tw * 0.1);
-      ctx.beginPath();
-      ctx.arc(p.x - p.r * 0.2, p.y - p.r * 0.2, p.r * 0.5, 0, TAU);
-      ctx.fill();
-    }
-  }
-
-  // ---------- grid-pulse ----------
-  let gridT = 0;
-  function initGrid() { gridT = 0; }
-  function drawGrid(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const sp = params.speed;
-    const a = hexToRgb(palette.accent);
-    gridT += 0.008 * (0.35 + sp);
-    const spacing = clamp(74 - params.density * 0.36, 34, 66);
-    const cx = w * 0.5, cy = h * 0.5;
-    const span = Math.hypot(w, h) * 0.55;
-    const pulseA = (gridT * 150) % span;
-    const pulseB = (pulseA + span * 0.5) % span;
-    const xOff = ((w * 0.5) % spacing);
-    const yOff = ((h * 0.5) % spacing);
-    ctx.lineWidth = 1;
-    for (let x = -spacing + xOff; x <= w + spacing; x += spacing) {
-      const d = Math.abs(x - cx);
-      const p = Math.exp(-Math.pow((d - pulseA) / 58, 2)) + 0.55 * Math.exp(-Math.pow((d - pulseB) / 46, 2));
-      ctx.strokeStyle = rgba(a, 0.055 + p * 0.34);
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-      ctx.stroke();
-    }
-    for (let y = -spacing + yOff; y <= h + spacing; y += spacing) {
-      const d = Math.abs(y - cy);
-      const p = Math.exp(-Math.pow((d - pulseA) / 58, 2)) + 0.55 * Math.exp(-Math.pow((d - pulseB) / 46, 2));
-      ctx.strokeStyle = rgba(a, 0.055 + p * 0.34);
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-  }
-
-  // ---------- nebula-bloom ----------
-  let blobs = [];
-  let nebulaT = 0;
-  function initNebula() {
-    blobs = [];
-    nebulaT = 0;
-    const w = window.innerWidth, h = window.innerHeight;
-    const n = clamp(4 + Math.floor(params.density / 14), 4, 10);
-    for (let i = 0; i < n; i++) {
-      blobs.push({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: 130 + Math.random() * Math.min(w, h) * 0.26,
-        tint: Math.random(),
-        phase: Math.random() * TAU,
-        vx: rand(-0.14, 0.14),
-        vy: rand(-0.12, 0.12)
-      });
-    }
-  }
-  function drawNebula(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const sp = params.speed;
-    const a = hexToRgb(palette.accent);
-    const soft = mixRgb(a, INK, 0.45);
-    nebulaT += 0.004 * (0.35 + sp);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const b of blobs) {
-      b.x += b.vx * (0.4 + sp);
-      b.y += b.vy * (0.4 + sp);
-      if (b.x < -b.r) b.x = w + b.r; if (b.x > w + b.r) b.x = -b.r;
-      if (b.y < -b.r) b.y = h + b.r; if (b.y > h + b.r) b.y = -b.r;
-      const pulse = 1 + 0.16 * Math.sin(nebulaT + b.phase);
-      const r = b.r * pulse;
-      const col = b.tint < 0.55 ? a : soft;
-      const alpha = 0.075 + 0.045 * (0.5 + 0.5 * Math.sin(nebulaT * 1.3 + b.phase));
-      const grad = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, r);
-      grad.addColorStop(0, rgba(col, alpha));
-      grad.addColorStop(0.5, rgba(col, alpha * 0.38));
-      grad.addColorStop(1, rgba(col, 0));
-      ctx.fillStyle = grad;
-      ctx.fillRect(b.x - r, b.y - r, r * 2, r * 2);
-    }
-    ctx.restore();
-  }
-
-  // ---------- tide-lines ----------
-  let tideT = 0;
-  function initTide() { tideT = 0; }
-  function drawTide(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const sp = params.speed;
-    const a = hexToRgb(palette.accent);
-    tideT += 0.003 * (0.4 + sp);
-    const lines = clamp(5 + Math.floor(params.density / 12), 5, 12);
-    for (let i = 0; i < lines; i++) {
-      const k = i / (lines - 1);
-      const baseY = h * (0.2 + k * 0.64);
-      const amp = 10 + (i % 4) * 5 + params.density * 0.13;
-      ctx.beginPath();
-      for (let x = 0; x <= w; x += 12) {
-        const y = baseY
-          + Math.sin(x * 0.006 + tideT * (1.2 + i * 0.12) + i * 0.8) * amp
-          + Math.sin(x * 0.013 - tideT * 1.7 + i * 0.4) * amp * 0.35;
+        const y = yb + Math.sin(x * 0.008 + S.t * (1 + i * 0.1) + i * 0.9) * (18 + params.density * 0.2) * sc();
         if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      ctx.strokeStyle = rgba(a, 0.08 + k * 0.24);
-      ctx.lineWidth = 1 + (i % 3) * 0.35;
-      ctx.stroke();
+      ctx.strokeStyle = rgba(i % 2 ? p.accent : p.keyword, 0.12 + (i % 3) * 0.05); ctx.lineWidth = 1.2; ctx.stroke();
     }
-  }
-
-  // ---------- spark-rain ----------
-  let sparks = [];
-  function initSpark() {
-    sparks = [];
-    const w = window.innerWidth, h = window.innerHeight;
-    const n = clamp(Math.round(params.density * 1.05 + 8), 20, 110);
     for (let i = 0; i < n; i++) {
-      const layer = Math.random();
-      sparks.push({
-        x: Math.random() * w,
-        y: Math.random() * (h + 120) - 120,
-        r: 1 + layer * 1.8,
-        vy: 3.2 + layer * 4.2,
-        vx: rand(-0.45, 0.45),
-        len: 9 + layer * 20,
-        tw: Math.random() * TAU,
-        life: Math.random()
-      });
-    }
-  }
-  function drawSpark(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const a = hexToRgb(palette.accent);
-    const soft = mixRgb(a, INK, 0.55);
-    const sp = params.speed;
-    ctx.lineCap = 'round';
-    for (const p of sparks) {
-      p.x += p.vx;
-      p.y += p.vy * (0.45 + sp * 0.65);
-      p.tw += 0.09 * (0.5 + sp);
-      p.life += 0.007 * (0.5 + sp);
-      if (p.y > h + 30 || p.life > 1) {
-        p.x = Math.random() * w;
-        p.y = rand(-90, -10);
-        p.life = 0;
+      const xb = w * ((i + 0.5) / n);
+      ctx.beginPath();
+      for (let y = 0; y <= h; y += 10) {
+        const x = xb + Math.sin(y * 0.008 - S.t * (1 + i * 0.1) + i * 0.7) * (18 + params.density * 0.2) * sc();
+        if (y === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
-      const tw = 0.35 + 0.65 * Math.abs(Math.sin(p.tw));
-      const len = p.len * (0.7 + sp * 0.35);
-      const grad = ctx.createLinearGradient(p.x, p.y, p.x - p.vx * 3, p.y - len);
-      grad.addColorStop(0, rgba(soft, 0.7 * tw));
-      grad.addColorStop(1, rgba(a, 0));
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = p.r * 0.85;
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      ctx.lineTo(p.x - p.vx * 3, p.y - len);
-      ctx.stroke();
-      ctx.fillStyle = rgba(soft, 0.55 * tw);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r * 0.72, 0, TAU);
-      ctx.fill();
+      ctx.strokeStyle = rgba(i % 2 ? p.keyword : p.accent, 0.07 + (i % 3) * 0.03); ctx.lineWidth = 1; ctx.stroke();
     }
   }
 
-  // ---------- eclipse-glow ----------
-  let eclipseT = 0;
-  function initEclipse() { eclipseT = 0; }
-  function drawEclipse(t) {
-    const w = window.innerWidth, h = window.innerHeight;
-    ctx.clearRect(0, 0, w, h);
-    const sp = params.speed;
-    const a = hexToRgb(palette.accent);
-    const bg = hexToRgb(palette.bg);
-    const bright = mixRgb(a, INK, 0.42);
-    eclipseT += 0.004 * (0.4 + sp);
-    const cx = w * 0.74, cy = h * 0.27;
-    const R = Math.min(w, h) * clamp(0.125 + params.density * 0.0007, 0.125, 0.2);
+  // ---------- 35 radial-burst ----------
+  function initBurst() { S = { t: 0 }; }
+  function drawBurst(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.01 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, n = clamp(30 + Math.floor(params.density * 0.8), 40, 110);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + Math.sin(i * 3.1) * 0.1, k = (S.t * 0.4 + i * 0.137) % 1;
+      const r1 = (40 + k * Math.min(w, h) * 0.55) * sc(), r2 = r1 + (10 + (i % 4) * 6) * sc();
+      line(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(a) * r2, cy + Math.sin(a) * r2, rgba(i % 3 === 0 ? p.keyword : p.accent, (1 - k) * 0.45), 1.4 + (i % 3) * 0.5);
+    }
+    glow(cx, cy, 90 * sc(), p.keyword, 0.16);
+  }
 
-    const halo = ctx.createRadialGradient(cx, cy, R * 0.85, cx, cy, R * 4.4);
-    halo.addColorStop(0, rgba(a, 0.36));
-    halo.addColorStop(0.32, rgba(a, 0.12));
-    halo.addColorStop(1, rgba(a, 0));
-    ctx.fillStyle = halo;
-    ctx.fillRect(cx - R * 4.5, cy - R * 4.5, R * 9, R * 9);
-
-    const rays = clamp(12 + Math.floor(params.density / 4), 14, 36);
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.rotate(eclipseT * 0.4);
-    ctx.strokeStyle = rgba(a, 0.2);
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < rays; i++) {
-      const ang = (i / rays) * TAU;
-      const len = R * (1.16 + 0.16 * Math.sin(eclipseT * 2 + i * 1.7));
+  // ---------- 36 wave-mesh ----------
+  function initMesh() { S = { t: 0 }; }
+  function drawMesh(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.006 * (0.4 + s);
+    const cols = clamp(10 + Math.floor(params.density / 6), 12, 26), rows = clamp(6 + Math.floor(params.density / 12), 8, 16);
+    const topY = h * 0.18, botY = h * 0.88;
+    for (let r = 0; r <= rows; r++) {
+      const k = r / rows, y = topY + (botY - topY) * k * k;
       ctx.beginPath();
-      ctx.moveTo(Math.cos(ang) * R * 1.05, Math.sin(ang) * R * 1.05);
-      ctx.lineTo(Math.cos(ang) * len, Math.sin(ang) * len);
-      ctx.stroke();
+      for (let c = 0; c <= cols; c++) {
+        const x = (c / cols) * w;
+        const yy = y + Math.sin(c * 0.5 + S.t * 2 + r * 0.4) * (4 + k * 22) * sc();
+        if (c === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.strokeStyle = rgba(r % 2 ? p.accent : p.keyword, 0.08 + k * 0.16); ctx.lineWidth = 1; ctx.stroke();
+    }
+    for (let c = 0; c <= cols; c++) {
+      const x = (c / cols) * w;
+      ctx.beginPath();
+      for (let r = 0; r <= rows; r++) {
+        const k = r / rows, y = topY + (botY - topY) * k * k;
+        const yy = y + Math.sin(c * 0.5 + S.t * 2 + r * 0.4) * (4 + k * 22) * sc();
+        if (r === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+      }
+      ctx.strokeStyle = rgba(p.accent, 0.06); ctx.lineWidth = 1; ctx.stroke();
+    }
+  }
+
+  // ---------- 37 falling-blocks ----------
+  function initBlocks() {
+    S = { b: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(10 + Math.floor(params.density / 5), 12, 30);
+    for (let i = 0; i < n; i++) { const sz = (14 + Math.random() * 34) * sc(); S.b.push({ x: Math.random() * w, y: Math.random() * h, s: sz, vy: 0.6 + Math.random() * 2.2, vx: rand(-0.2, 0.2), rot: Math.random() * TAU, vr: rand(-0.02, 0.02), tint: Math.random() }); }
+  }
+  function drawBlocks(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const q of S.b) {
+      q.y += q.vy * (0.4 + s); q.x += q.vx; q.rot += q.vr * (0.4 + s);
+      if (q.y > h + q.s) { q.y = -q.s; q.x = Math.random() * w; }
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot);
+      ctx.fillStyle = rgba(q.tint < 0.5 ? p.accent : p.keyword, 0.08 + q.tint * 0.08);
+      ctx.strokeStyle = rgba(q.tint < 0.5 ? p.accent : p.keyword, 0.26); ctx.lineWidth = 1.1;
+      ctx.fillRect(-q.s / 2, -q.s / 2, q.s, q.s); ctx.strokeRect(-q.s / 2, -q.s / 2, q.s, q.s);
+      ctx.restore();
+    }
+  }
+
+  // ---------- 38 starfield-drift ----------
+  function initStarfield() {
+    S = { st: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(80 + params.density * 2.2, 100, 300);
+    for (let i = 0; i < n; i++) S.st.push({ a: Math.random() * TAU, r: Math.random(), z: 0.3 + Math.random() * 1.7, tint: Math.random() });
+  }
+  function drawStarfield(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const cx = w * 0.5, cy = h * 0.5, R = Math.hypot(w, h) * 0.62;
+    for (const q of S.st) {
+      q.r += 0.0018 * q.z * (0.4 + s);
+      if (q.r > 1) { q.r = 0.02; q.a = Math.random() * TAU; }
+      const r = q.r * R, len = (4 + q.z * 10) * q.r * sc();
+      const x = cx + Math.cos(q.a) * r, y = cy + Math.sin(q.a) * r;
+      line(x, y, cx + Math.cos(q.a) * (r - len), cy + Math.sin(q.a) * (r - len), rgba(q.tint < 0.6 ? p.keyword : p.accent, 0.15 + q.r * 0.55), 0.8 + q.z * 0.6);
+    }
+  }
+
+  // ---------- 39 smoke-plumes ----------
+  function initSmoke() {
+    S = { cols: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(4 + Math.floor(params.density / 16), 5, 10);
+    for (let i = 0; i < n; i++) S.cols.push({ x: w * ((i + 0.5) / n) + rand(-30, 30), ph: Math.random() * TAU, w: (30 + Math.random() * 50) * sc(), tint: Math.random() });
+  }
+  function drawSmoke(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const c of S.cols) {
+      for (let k = 0; k < 5; k++) {
+        const yy = h - ((t * 0.02 * (0.4 + s) + k * 90 + c.ph * 30) % (h + 160));
+        const xx = c.x + Math.sin(yy * 0.012 + c.ph + t * 0.0008) * 50 * sc();
+        const r = c.w * (0.5 + (1 - yy / h) * 0.8);
+        glow(xx, yy, r, c.tint < 0.5 ? p.accent : p.keyword, 0.045 + 0.03 * (1 - yy / h));
+      }
+    }
+  }
+
+  // ---------- 40 stained-glass ----------
+  function initGlass() {
+    S = { cells: [] };
+    const w = innerWidth, h = innerHeight, cols = clamp(5 + Math.floor(params.density / 14), 6, 11), rows = clamp(4 + Math.floor(params.density / 20), 5, 9);
+    const cw = w / cols, ch = h / rows;
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const x = c * cw, y = r * ch, j = () => rand(-0.18, 0.18) * cw;
+      S.cells.push({ pts: [[x + j(), y + j()], [x + cw + j(), y + j()], [x + cw + j(), y + ch + j()], [x + j(), y + ch + j()]], tint: Math.random(), ph: Math.random() * TAU });
+    }
+  }
+  function drawGlass(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const c of S.cells) {
+      const a = 0.04 + 0.05 * (0.5 + 0.5 * Math.sin(c.ph + t * 0.0008 * (0.5 + s)));
+      poly(c.pts, rgba(c.tint < 0.5 ? p.accent : p.keyword, a), rgba(p.ink, 0.1), 1);
+    }
+  }
+
+  // ---------- 41 root-tendrils ----------
+  function initRoots() {
+    S = { roots: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(5 + Math.floor(params.density / 12), 6, 14);
+    for (let i = 0; i < n; i++) {
+      const pts = [[Math.random() * w, -10]]; let x = pts[0][0], y = -10;
+      for (let k = 0; k < 9; k++) { x += rand(-50, 50) * sc(); y += (h / 8) * rand(0.7, 1.2); pts.push([x, y]); }
+      S.roots.push({ pts, ph: Math.random() * TAU, tint: Math.random() });
+    }
+  }
+  function drawRoots(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const r of S.roots) {
+      const sway = Math.sin(t * 0.0008 * (0.5 + s) + r.ph) * 8;
+      ctx.beginPath(); ctx.moveTo(r.pts[0][0], r.pts[0][1]);
+      for (let i = 1; i < r.pts.length; i++) {
+        const [x, y] = r.pts[i], px = r.pts[i - 1][0], py = r.pts[i - 1][1];
+        ctx.quadraticCurveTo(px + sway, (py + y) / 2, x + sway * (i / r.pts.length), y);
+      }
+      ctx.strokeStyle = rgba(r.tint < 0.5 ? p.accent : p.keyword, 0.16); ctx.lineWidth = 1.4; ctx.stroke();
+      for (let i = 2; i < r.pts.length; i += 2) {
+        const [x, y] = r.pts[i];
+        line(x, y, x + (i % 4 ? 34 : -34) * sc(), y + 26 * sc(), rgba(p.keyword, 0.12), 1);
+      }
+    }
+  }
+
+  // ---------- 42 moire-rings ----------
+  function initMoire() { S = { t: 0 }; }
+  function drawMoire(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.002 * (0.4 + s);
+    const cx1 = w * 0.5 + Math.cos(S.t) * 30, cy1 = h * 0.5 + Math.sin(S.t * 0.8) * 24;
+    const cx2 = w * 0.5 + Math.cos(S.t + 2.1) * 60, cy2 = h * 0.5 + Math.sin(S.t * 0.9 + 1.2) * 48;
+    const rings = clamp(10 + Math.floor(params.density / 5), 12, 30), R = Math.min(w, h) * 0.6 * sc();
+    for (let i = 0; i < rings; i++) {
+      const r = (i / rings) * R;
+      circle(cx1, cy1, r, null, rgba(p.accent, 0.12), 1);
+      circle(cx2, cy2, r, null, rgba(p.keyword, 0.12), 1);
+    }
+  }
+
+  // ---------- 43 pixel-rain ----------
+  function initPixelRain() {
+    S = { cols: [] };
+    const w = innerWidth, h = innerHeight, gap = clamp(22 - params.density * 0.08, 12, 20) * sc();
+    const n = Math.ceil(w / gap);
+    for (let i = 0; i < n; i++) S.cols.push({ x: i * gap, y: Math.random() * h, len: 3 + Math.floor(Math.random() * 8), vy: (1.5 + Math.random() * 3.5), tint: Math.random() });
+    S.gap = gap;
+  }
+  function drawPixelRain(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    const gap = S.gap, sz = gap * 0.62;
+    for (const c of S.cols) {
+      c.y += c.vy * (0.4 + s);
+      if (c.y - c.len * gap > h) { c.y = -gap; c.x = Math.floor(Math.random() * (w / gap)) * gap; }
+      for (let k = 0; k < c.len; k++) {
+        const yy = c.y - k * gap;
+        if (yy < -gap || yy > h) continue;
+        ctx.fillStyle = rgba(k === 0 ? p.keyword : (c.tint < 0.5 ? p.accent : p.keyword), k === 0 ? 0.55 : 0.22 * (1 - k / c.len));
+        ctx.fillRect(c.x, yy, sz, sz);
+      }
+    }
+  }
+
+  // ---------- 44 ribbon-flow ----------
+  function initRibbon() { S = { t: 0 }; }
+  function drawRibbon(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.004 * (0.4 + s);
+    const n = clamp(4 + Math.floor(params.layers || 4), 4, 8);
+    for (let i = 0; i < n; i++) {
+      const y0 = h * (0.2 + i * 0.1), amp = (40 + i * 18) * sc();
+      ctx.beginPath(); ctx.moveTo(-20, y0);
+      for (let x = 0; x <= w + 20; x += 14) {
+        const y = y0 + Math.sin(x * 0.005 + S.t * (1 + i * 0.2) + i * 1.3) * amp + Math.sin(x * 0.011 - S.t + i) * amp * 0.3;
+        ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = rgba(i % 2 ? p.keyword : p.accent, 0.14 + (i % 3) * 0.05); ctx.lineWidth = (2 + (i % 4) * 1.4) * sc(); ctx.stroke();
+    }
+  }
+
+  // ---------- 45 compass-rose ----------
+  function initCompass() { S = { t: 0 }; }
+  function drawCompass(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.0018 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, R = Math.min(w, h) * 0.34 * sc();
+    ctx.save(); ctx.translate(cx, cy);
+    circle(0, 0, R, null, rgba(p.accent, 0.16), 1.2);
+    circle(0, 0, R * 0.72, null, rgba(p.accent, 0.1), 1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * TAU + S.t * 0.3, len = i % 2 ? R * 0.62 : R;
+      const wdt = i % 2 ? 0.12 : 0.2;
+      const tip = [Math.cos(a) * len, Math.sin(a) * len];
+      const l = [Math.cos(a - wdt) * R * 0.22, Math.sin(a - wdt) * R * 0.22];
+      const r = [Math.cos(a + wdt) * R * 0.22, Math.sin(a + wdt) * R * 0.22];
+      poly([[0, 0], l, tip, r], rgba(i % 2 ? p.accent : p.keyword, i % 2 ? 0.1 : 0.18), rgba(i % 2 ? p.accent : p.keyword, 0.3), 1);
+    }
+    const na = -Math.PI / 2 + Math.sin(S.t * 1.4) * 0.5;
+    line(0, 0, Math.cos(na) * R * 0.86, Math.sin(na) * R * 0.86, rgba(p.keyword, 0.55), 2.2);
+    circle(0, 0, 4 * sc(), rgba(p.keyword, 0.6));
+    ctx.restore();
+  }
+
+  // ---------- 46 fault-lines ----------
+  function initFaults() {
+    S = { cracks: [] };
+    const w = innerWidth, h = innerHeight, n = clamp(5 + Math.floor(params.density / 12), 6, 14);
+    for (let i = 0; i < n; i++) {
+      const pts = [[Math.random() * w, Math.random() * h]]; let x = pts[0][0], y = pts[0][1], a = Math.random() * TAU;
+      for (let k = 0; k < 12; k++) { a += rand(-0.7, 0.7); x += Math.cos(a) * (30 + Math.random() * 40) * sc(); y += Math.sin(a) * (30 + Math.random() * 40) * sc(); pts.push([x, y]); }
+      S.cracks.push({ pts, ph: Math.random() * TAU, tint: Math.random() });
+    }
+  }
+  function drawFaults(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    for (const c of S.cracks) {
+      const a = 0.12 + 0.08 * Math.sin(t * 0.001 * (0.5 + s) + c.ph);
+      ctx.beginPath(); ctx.moveTo(c.pts[0][0], c.pts[0][1]);
+      for (let i = 1; i < c.pts.length; i++) ctx.lineTo(c.pts[i][0], c.pts[i][1]);
+      ctx.strokeStyle = rgba(c.tint < 0.5 ? p.accent : p.keyword, a); ctx.lineWidth = 1.3; ctx.stroke();
+      for (let i = 1; i < c.pts.length; i += 3) circle(c.pts[i][0], c.pts[i][1], 2.2 * sc(), rgba(p.keyword, 0.25));
+    }
+  }
+
+  // ---------- 47 light-shafts ----------
+  function initShafts() { S = { t: 0 }; }
+  function drawShafts(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.005 * (0.4 + s);
+    const n = clamp(4 + Math.floor(params.density / 14), 5, 11), a = ang() || -0.5;
+    ctx.save(); ctx.translate(w * 0.5, h * 0.5); ctx.rotate(a);
+    const span = Math.hypot(w, h) * 1.1;
+    for (let i = 0; i < n; i++) {
+      const x = -span + (i + 0.5) * (span * 2 / n) + Math.sin(S.t + i * 1.7) * 40;
+      const bw = (18 + (i % 3) * 22) * sc();
+      const g = ctx.createLinearGradient(x, 0, x + bw, 0);
+      g.addColorStop(0, rgba(p.keyword, 0)); g.addColorStop(0.5, rgba(i % 2 ? p.keyword : p.accent, 0.1 + 0.04 * Math.sin(S.t * 2 + i))); g.addColorStop(1, rgba(p.keyword, 0));
+      ctx.fillStyle = g; ctx.fillRect(x, -span, bw, span * 2);
     }
     ctx.restore();
+  }
 
-    ctx.strokeStyle = rgba(bright, 0.82);
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, TAU);
-    ctx.stroke();
-
-    ctx.fillStyle = `rgb(${bg.r},${bg.g},${bg.b})`;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R - 1.2, 0, TAU);
-    ctx.fill();
+  // ---------- 48 orbit-trails ----------
+  function initTrails() {
+    S = { t: 0, p: [] };
+    const n = clamp(3 + Math.floor(params.density / 14), 4, 9);
+    for (let i = 0; i < n; i++) S.p.push({ r: 0.18 + i * 0.09, sp: 0.5 + Math.random() * 1.2, dir: i % 2 ? 1 : -1, ph: Math.random() * TAU, tint: Math.random() });
+  }
+  function drawTrails(t) {
+    const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
+    S.t += 0.004 * (0.4 + s);
+    const cx = w * 0.5, cy = h * 0.5, R = Math.min(w, h) * 0.46 * sc();
+    for (const q of S.p) {
+      const rx = R * q.r, ry = rx * 0.55;
+      ctx.strokeStyle = rgba(p.accent, 0.08); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0.3, 0, TAU); ctx.stroke();
+      for (let k = 0; k < 14; k++) {
+        const a = S.t * q.sp * q.dir + q.ph - k * 0.07;
+        const x = cx + Math.cos(a) * rx * Math.cos(0.3) - Math.sin(a) * ry * Math.sin(0.3);
+        const y = cy + Math.cos(a) * rx * Math.sin(0.3) + Math.sin(a) * ry * Math.cos(0.3);
+        circle(x, y, (3.2 - k * 0.2) * sc(), rgba(q.tint < 0.5 ? p.keyword : p.accent, (1 - k / 14) * 0.55));
+      }
+    }
   }
 
   // ---------- pointer overlays ----------
-  function resetCursorState() {
-    cursorParticles = [];
-  }
+  function resetCursorState() { cursorParticles = []; }
 
   function drawCursor(t) {
     if (!pointer.active) return;
-    const w = window.innerWidth, h = window.innerHeight;
-    const px = pointer.x, py = pointer.y;
-    const a = hexToRgb(palette.accent);
-    const soft = mixRgb(a, INK, 0.5);
-    const sp = params.speed;
+    const w = innerWidth, h = innerHeight, p = pal(), px = pointer.x, py = pointer.y;
+    const a = p.keyword, soft = mix(p.accent, p.ink, 0.5), s = spd(), k = intensity;
     ctx.save();
-
     if (cursorMode === 'magnetic-rift') {
-      const g = ctx.createRadialGradient(px, py, 0, px, py, 150);
-      g.addColorStop(0, rgba(a, 0.17));
-      g.addColorStop(1, rgba(a, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(px - 150, py - 150, 300, 300);
+      glow(px, py, 150 * k, a, 0.17 * k);
       for (let i = 0; i < 8; i++) {
-        const ang = t * 0.0008 * (0.6 + sp * 0.4) + i * (TAU / 8);
-        const dist = 28 + ((t * 0.02 + i * 17) % 68);
-        ctx.fillStyle = rgba(a, (1 - dist / 100) * 0.55);
-        ctx.beginPath();
-        ctx.arc(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist, 1.6, 0, TAU);
-        ctx.fill();
+        const ang = t * 0.0008 * (0.6 + s * 0.4) + i * (TAU / 8), dist = 28 + ((t * 0.02 + i * 17) % 68);
+        circle(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist, 1.6 * k, rgba(a, (1 - dist / 100) * 0.55));
       }
     } else if (cursorMode === 'prism-shift') {
-      const cols = [a, soft, mixRgb(a, { r: 130, g: 210, b: 255 }, 0.55)];
+      const cols = [a, soft, mix(a, { r: 130, g: 210, b: 255 }, 0.55)];
       for (let i = 0; i < 3; i++) {
-        const off = 18 + i * 14;
-        const ang = t * 0.0005 + i * (TAU / 3);
-        const gx = px + Math.cos(ang) * off;
-        const gy = py + Math.sin(ang) * off;
-        const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 96);
-        g.addColorStop(0, rgba(cols[i], 0.14));
-        g.addColorStop(1, rgba(cols[i], 0));
-        ctx.fillStyle = g;
-        ctx.fillRect(gx - 96, gy - 96, 192, 192);
+        const off = (18 + i * 14) * k, ang = t * 0.0005 + i * (TAU / 3);
+        glow(px + Math.cos(ang) * off, py + Math.sin(ang) * off, 96 * k, cols[i], 0.14 * k);
       }
     } else if (cursorMode === 'ember-wake') {
       for (let i = cursorParticles.length - 1; i >= 0; i--) {
-        const p = cursorParticles[i];
-        p.x += p.vx;
-        p.y += p.vy;
-        p.vy -= 0.008;
-        p.life -= p.decay * (0.55 + sp * 0.45);
-        if (p.life <= 0) { cursorParticles.splice(i, 1); continue; }
-        const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 4.2);
-        g.addColorStop(0, rgba(a, p.life * 0.6));
-        g.addColorStop(1, rgba(a, 0));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r * 4.2, 0, TAU);
-        ctx.fill();
+        const q = cursorParticles[i]; q.x += q.vx; q.y += q.vy; q.vy -= 0.008; q.life -= q.decay * (0.55 + s * 0.45);
+        if (q.life <= 0) { cursorParticles.splice(i, 1); continue; }
+        glow(q.x, q.y, q.r * 4.2 * k, a, q.life * 0.6 * k);
       }
-      const g = ctx.createRadialGradient(px, py, 0, px, py, 70);
-      g.addColorStop(0, rgba(a, 0.13));
-      g.addColorStop(1, rgba(a, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(px - 70, py - 70, 140, 140);
+      glow(px, py, 70 * k, a, 0.13 * k);
     } else if (cursorMode === 'ink-repel') {
-      ctx.strokeStyle = rgba(soft, 0.2);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(px, py, 54, 0, TAU);
-      ctx.stroke();
+      circle(px, py, 54 * k, null, rgba(soft, 0.2 * k), 1);
       for (let i = 0; i < 10; i++) {
-        const ang = (i / 10) * TAU + t * 0.0004;
-        const dist = 30 + 30 * Math.abs(Math.sin(t * 0.0018 + i));
-        ctx.fillStyle = rgba(i % 2 ? a : soft, 0.5);
-        ctx.beginPath();
-        ctx.arc(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist, 1.7, 0, TAU);
-        ctx.fill();
+        const ang = (i / 10) * TAU + t * 0.0004, dist = (30 + 30 * Math.abs(Math.sin(t * 0.0018 + i))) * k;
+        circle(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist, 1.7 * k, rgba(i % 2 ? a : soft, 0.5 * k));
       }
     } else if (cursorMode === 'spotlight-carve') {
-      const g = ctx.createRadialGradient(px, py, 16, px, py, 290);
-      g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(0.55, 'rgba(0,0,0,0.16)');
-      g.addColorStop(1, 'rgba(0,0,0,0.58)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = rgba(a, 0.18);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(px, py, 88, 0, TAU);
-      ctx.stroke();
+      const g = ctx.createRadialGradient(px, py, 16, px, py, 290 * k);
+      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.55, 'rgba(0,0,0,0.16)'); g.addColorStop(1, 'rgba(0,0,0,0.58)');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      circle(px, py, 88 * k, null, rgba(a, 0.18 * k), 1);
     } else if (cursorMode === 'parallax-tilt') {
-      const nx = px / Math.max(1, w) - 0.5;
-      const ny = py / Math.max(1, h) - 0.5;
-      const gx = w * 0.5 - nx * 130;
-      const gy = h * 0.5 - ny * 96;
-      const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 320);
-      g.addColorStop(0, rgba(a, 0.14));
-      g.addColorStop(1, rgba(a, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(gx - 320, gy - 320, 640, 640);
-      ctx.strokeStyle = rgba(soft, 0.25);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(px, py, 22 + Math.abs(nx) * 16, 0, TAU);
-      ctx.stroke();
+      const nx = px / Math.max(1, w) - 0.5, ny = py / Math.max(1, h) - 0.5;
+      const gx = w * 0.5 - nx * 130 * k, gy = h * 0.5 - ny * 96 * k;
+      glow(gx, gy, 320 * k, a, 0.14 * k);
+      circle(px, py, (22 + Math.abs(nx) * 16) * k, null, rgba(soft, 0.25 * k), 1);
     } else if (cursorMode === 'orbit-pull') {
-      ctx.strokeStyle = rgba(a, 0.2);
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.arc(px, py, 24 + i * 18, 0, TAU);
-        ctx.stroke();
-      }
+      for (let i = 0; i < 3; i++) circle(px, py, (24 + i * 18) * k, null, rgba(a, 0.2 * k), 1);
       for (let i = 0; i < 2; i++) {
-        const ang = t * 0.0012 * (i ? -1 : 1) * (0.5 + sp * 0.5) + i * Math.PI;
-        ctx.fillStyle = rgba(i ? soft : a, 0.7);
-        ctx.beginPath();
-        ctx.arc(px + Math.cos(ang) * 42, py + Math.sin(ang) * 42, 2.4, 0, TAU);
-        ctx.fill();
+        const ang = t * 0.0012 * (i ? -1 : 1) * (0.5 + s * 0.5) + i * Math.PI;
+        circle(px + Math.cos(ang) * 42 * k, py + Math.sin(ang) * 42 * k, 2.4 * k, rgba(i ? soft : a, 0.7 * k));
       }
     } else if (cursorMode === 'ripple-touch') {
-      const g = ctx.createRadialGradient(px, py, 0, px, py, 72);
-      g.addColorStop(0, rgba(a, 0.14));
-      g.addColorStop(1, rgba(a, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(px - 72, py - 72, 144, 144);
+      glow(px, py, 72 * k, a, 0.14 * k);
       for (let i = 0; i < 3; i++) {
-        const radius = 12 + ((t * 0.035 * (0.5 + sp) + i * 38) % 114);
-        ctx.strokeStyle = rgba(a, Math.max(0, (1 - radius / 126) * 0.55));
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(px, py, radius, 0, TAU);
-        ctx.stroke();
+        const radius = (12 + ((t * 0.035 * (0.5 + s) + i * 38) % 114)) * k;
+        circle(px, py, radius, null, rgba(a, Math.max(0, (1 - radius / (126 * k)) * 0.55)), 1.5);
       }
+    } else if (cursorMode === 'lens-focus') {
+      glow(px, py, 120 * k, a, 0.12 * k);
+      circle(px, py, 64 * k, null, rgba(a, 0.4 * k), 1.6);
+      circle(px, py, 40 * k, null, rgba(soft, 0.25 * k), 1);
+      line(px - 84 * k, py, px - 52 * k, py, rgba(a, 0.4 * k), 1.2);
+      line(px + 52 * k, py, px + 84 * k, py, rgba(a, 0.4 * k), 1.2);
+      line(px, py - 84 * k, px, py - 52 * k, rgba(a, 0.4 * k), 1.2);
+      line(px, py + 52 * k, px, py + 84 * k, rgba(a, 0.4 * k), 1.2);
+    } else if (cursorMode === 'shear-warp') {
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const off = (i - (n - 1) / 2) * 26 * k, sh = Math.sin(t * 0.002 + i) * 18 * k;
+        line(px - 120 * k + sh, py + off, px + 120 * k + sh, py + off, rgba(i % 2 ? a : soft, 0.18 * k), 1);
+      }
+      circle(px, py, 30 * k, null, rgba(a, 0.25 * k), 1);
+    } else if (cursorMode === 'comet-tail') {
+      for (let i = 0; i < 12; i++) {
+        const ang = t * 0.001 + i * 0.35, dist = (i * 9) * k;
+        circle(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist, (4 - i * 0.25) * k, rgba(i % 2 ? a : soft, (1 - i / 12) * 0.4 * k));
+      }
+      glow(px, py, 60 * k, a, 0.2 * k);
+    } else if (cursorMode === 'grid-snap') {
+      const gap = 42 * k;
+      const gx = Math.round(px / gap) * gap, gy = Math.round(py / gap) * gap;
+      for (let i = -3; i <= 3; i++) {
+        line(gx + i * gap, gy - 3 * gap, gx + i * gap, gy + 3 * gap, rgba(a, 0.12 * k), 1);
+        line(gx - 3 * gap, gy + i * gap, gx + 3 * gap, gy + i * gap, rgba(a, 0.12 * k), 1);
+      }
+      circle(gx, gy, 6 * k, rgba(a, 0.5 * k));
+    } else if (cursorMode === 'ink-bloom') {
+      for (let i = 0; i < 4; i++) {
+        const r = (20 + ((t * 0.02 + i * 24) % 96)) * k;
+        circle(px, py, r, rgba(a, Math.max(0, 0.08 - r / (1400 * k))), rgba(a, 0.16 * k), 1);
+      }
+      glow(px, py, 80 * k, a, 0.14 * k);
+    } else if (cursorMode === 'echo-rings') {
+      for (let i = 0; i < 5; i++) {
+        const r = (18 + i * 16 + Math.sin(t * 0.002 + i) * 4) * k;
+        circle(px, py, r, null, rgba(i % 2 ? a : soft, (0.32 - i * 0.045) * k), 1.2);
+      }
+    } else if (cursorMode === 'crosshair') {
+      line(px - 70 * k, py, px + 70 * k, py, rgba(a, 0.35 * k), 1.2);
+      line(px, py - 70 * k, px, py + 70 * k, rgba(a, 0.35 * k), 1.2);
+      circle(px, py, 26 * k, null, rgba(a, 0.35 * k), 1.2);
+      for (let i = 0; i < 4; i++) {
+        const ang = i * Math.PI / 2 + Math.PI / 4;
+        line(px + Math.cos(ang) * 34 * k, py + Math.sin(ang) * 34 * k, px + Math.cos(ang) * 46 * k, py + Math.sin(ang) * 46 * k, rgba(soft, 0.3 * k), 1);
+      }
+    } else if (cursorMode === 'vortex-spin') {
+      for (let arm = 0; arm < 3; arm++) {
+        ctx.beginPath();
+        for (let i = 0; i < 26; i++) {
+          const ang = arm * (TAU / 3) + i * 0.22 + t * 0.0015 * (0.5 + s), r = i * 4.4 * k;
+          const x = px + Math.cos(ang) * r, y = py + Math.sin(ang) * r;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = rgba(arm % 2 ? a : soft, 0.26 * k); ctx.lineWidth = 1.4; ctx.stroke();
+      }
+      glow(px, py, 46 * k, a, 0.18 * k);
     }
     ctx.restore();
   }
 
   const inits = {
-    'embers': initEmbers,
-    'cosmic-dust': initCosmic,
-    'aurora-pulse': initAurora,
-    'geometric-void': initGeom,
-    'rain-streaks': initRain,
-    'orbit-rings': initOrbit,
-    'ash-drift': initAsh,
-    'grid-pulse': initGrid,
-    'nebula-bloom': initNebula,
-    'tide-lines': initTide,
-    'spark-rain': initSpark,
-    'eclipse-glow': initEclipse
+    'embers': initEmbers, 'cosmic-dust': initCosmic, 'aurora-pulse': initAurora, 'geometric-void': initGeom,
+    'rain-streaks': initRain, 'orbit-rings': initOrbit, 'ash-drift': initAsh, 'grid-pulse': initGrid,
+    'nebula-bloom': initNebula, 'tide-lines': initTide, 'spark-rain': initSpark, 'eclipse-glow': initEclipse,
+    'horizon-bars': initHorizon, 'concentric-arcs': initArcs, 'diagonal-hatch': initHatch, 'dot-matrix': initDots,
+    'topographic': initTopo, 'sunburst-rays': initSunburst, 'bokeh-field': initBokeh, 'scanlines': initScan,
+    'constellation-web': initConstellation, 'ripples': initRipples, 'prism-shards': initPrism, 'vertical-bars': initBars,
+    'checker-fade': initChecker, 'spiral-galaxy': initSpiral, 'ink-splatter': initInk, 'paper-fibers': initFibers,
+    'halftone-gradient': initHalftone, 'circuit-traces': initCircuit, 'mountain-ridges': initRidges, 'city-skyline': initCity,
+    'clock-ticks': initClock, 'woven-lines': initWoven, 'radial-burst': initBurst, 'wave-mesh': initMesh,
+    'falling-blocks': initBlocks, 'starfield-drift': initStarfield, 'smoke-plumes': initSmoke, 'stained-glass': initGlass,
+    'root-tendrils': initRoots, 'moire-rings': initMoire, 'pixel-rain': initPixelRain, 'ribbon-flow': initRibbon,
+    'compass-rose': initCompass, 'fault-lines': initFaults, 'light-shafts': initShafts, 'orbit-trails': initTrails
   };
   const draws = {
-    'embers': drawEmbers,
-    'cosmic-dust': drawCosmic,
-    'aurora-pulse': drawAurora,
-    'geometric-void': drawGeom,
-    'rain-streaks': drawRain,
-    'orbit-rings': drawOrbit,
-    'ash-drift': drawAsh,
-    'grid-pulse': drawGrid,
-    'nebula-bloom': drawNebula,
-    'tide-lines': drawTide,
-    'spark-rain': drawSpark,
-    'eclipse-glow': drawEclipse
+    'embers': drawEmbers, 'cosmic-dust': drawCosmic, 'aurora-pulse': drawAurora, 'geometric-void': drawGeom,
+    'rain-streaks': drawRain, 'orbit-rings': drawOrbit, 'ash-drift': drawAsh, 'grid-pulse': drawGrid,
+    'nebula-bloom': drawNebula, 'tide-lines': drawTide, 'spark-rain': drawSpark, 'eclipse-glow': drawEclipse,
+    'horizon-bars': drawHorizon, 'concentric-arcs': drawArcs, 'diagonal-hatch': drawHatch, 'dot-matrix': drawDots,
+    'topographic': drawTopo, 'sunburst-rays': drawSunburst, 'bokeh-field': drawBokeh, 'scanlines': drawScan,
+    'constellation-web': drawConstellation, 'ripples': drawRipples, 'prism-shards': drawPrism, 'vertical-bars': drawBars,
+    'checker-fade': drawChecker, 'spiral-galaxy': drawSpiral, 'ink-splatter': drawInk, 'paper-fibers': drawFibers,
+    'halftone-gradient': drawHalftone, 'circuit-traces': drawCircuit, 'mountain-ridges': drawRidges, 'city-skyline': drawCity,
+    'clock-ticks': drawClock, 'woven-lines': drawWoven, 'radial-burst': drawBurst, 'wave-mesh': drawMesh,
+    'falling-blocks': drawBlocks, 'starfield-drift': drawStarfield, 'smoke-plumes': drawSmoke, 'stained-glass': drawGlass,
+    'root-tendrils': drawRoots, 'moire-rings': drawMoire, 'pixel-rain': drawPixelRain, 'ribbon-flow': drawRibbon,
+    'compass-rose': drawCompass, 'fault-lines': drawFaults, 'light-shafts': drawShafts, 'orbit-trails': drawTrails
   };
 
   function cancelLoop() {
@@ -731,60 +1180,59 @@
 
   function loop(ts, token) {
     if (!running || token !== rafToken) return;
-    const draw = draws[effect];
+    const draw = draws[sceneName];
     if (draw) draw(ts || 0);
     if (pointer.active && !reduced) drawCursor(ts || 0);
     raf = requestAnimationFrame((t) => loop(t, token));
   }
 
+  function setScene(name, newPalette, newParams, interaction, band) {
+    if (newPalette) palette = newPalette;
+    if (newParams) {
+      params = {
+        density: clamp(Number(newParams.density) || 60, 10, 140),
+        speed: clamp(Number(newParams.speed) || 0.75, 0.1, 3),
+        scale: clamp(Number(newParams.scale) || 1, 0.4, 2.2),
+        angle: clamp(Number(newParams.angle) || 0, -180, 180),
+        layers: clamp(Number(newParams.layers) || 4, 2, 8)
+      };
+    }
+    if (interaction) {
+      cursorMode = CURSOR_MODES.indexOf(interaction.cursorMode) >= 0 ? interaction.cursorMode : 'magnetic-rift';
+      intensity = clamp(Number(interaction.intensity) || 1, 0.4, 1.8);
+    }
+    resetCursorState();
+    cancelLoop();
+    sceneName = name;
+    S = {};
+    if (inits[name]) inits[name]();
+    running = !reduced;
+    if (running) {
+      const token = rafToken;
+      raf = requestAnimationFrame((t) => loop(t, token));
+    } else {
+      clear(innerWidth, innerHeight);
+    }
+  }
+
   window.CanvasEngine = {
+    setScene,
     setEffect(name, newPalette, newParams, newCursorMode) {
-      if (newPalette) palette = newPalette;
-      if (newParams) {
-        params = {
-          density: clamp(Number(newParams.density) || 60, 10, 140),
-          speed: clamp(Number(newParams.speed) || 0.75, 0.1, 3)
-        };
-      }
-      cursorMode = CURSOR_MODES.indexOf(newCursorMode) >= 0 ? newCursorMode : 'magnetic-rift';
-      resetCursorState();
-      cancelLoop();
-      effect = name;
-      if (inits[name]) inits[name]();
-      running = !reduced;
-      if (running) {
-        const token = rafToken;
-        raf = requestAnimationFrame((t) => loop(t, token));
-      } else {
-        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      }
+      setScene(name, newPalette, newParams, { cursorMode: newCursorMode || cursorMode, intensity: 1 });
     },
     setPalette(p) { palette = p; },
     setPointer(x, y) {
       const active = x > -9000 && y > -9000;
       if (active && pointer.active && cursorMode === 'ember-wake') {
-        const dx = x - pointer.x;
-        const dy = y - pointer.y;
+        const dx = x - pointer.x, dy = y - pointer.y;
         if (Math.hypot(dx, dy) > 0.6 && cursorParticles.length < 64) {
-          cursorParticles.push({
-            x, y,
-            vx: -dx * 0.07 + rand(-0.45, 0.45),
-            vy: -dy * 0.07 + rand(-0.45, 0.45),
-            r: rand(1.2, 2.7),
-            life: 1,
-            decay: rand(0.018, 0.036)
-          });
+          cursorParticles.push({ x, y, vx: -dx * 0.07 + rand(-0.45, 0.45), vy: -dy * 0.07 + rand(-0.45, 0.45), r: rand(1.2, 2.7), life: 1, decay: rand(0.018, 0.036) });
         }
       }
-      pointer.x = x;
-      pointer.y = y;
-      pointer.active = active;
+      pointer.x = x; pointer.y = y; pointer.active = active;
     },
-    stop() {
-      running = false;
-      cancelLoop();
-    },
-    getEffectNames() { return Object.keys(draws); },
+    stop() { running = false; cancelLoop(); },
+    getSceneNames() { return Object.keys(draws); },
     getCursorModes() { return CURSOR_MODES.slice(); },
     resize
   };
