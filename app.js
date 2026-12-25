@@ -204,6 +204,15 @@
   // ---------- Render ----------
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // Only enable the break-word fallback when a single token truly exceeds the box.
+  function updateOverflowFallback() {
+    quoteText.classList.remove('is-overflowing');
+    if (quoteText.scrollWidth > quoteText.clientWidth + 1) {
+      quoteText.classList.add('is-overflowing');
+    }
+  }
+  window.addEventListener('resize', updateOverflowFallback);
+
   function renderQuote(q, animationOverride) {
     cancelAllPending();
     if (window.AudioEngine && window.AudioEngine.cancelPending) window.AudioEngine.cancelPending();
@@ -224,6 +233,7 @@
       quoteText.innerHTML = q.text;
       wrapWords(quoteText);
     }
+    updateOverflowFallback();
     quoteAuthor.textContent = q.author;
     quoteCategory.textContent = q.category;
 
@@ -231,6 +241,10 @@
     stage.lang = lang;
 
     applyTheme(q);
+    updateOverflowFallback();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(updateOverflowFallback);
+    }
     if (window.CanvasEngine) window.CanvasEngine.setEffect(q.theme.canvasEffect, q.theme.palette);
 
     if (reducedMotion) {

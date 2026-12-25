@@ -121,22 +121,23 @@ body {
   max-width: min(900px, 100%);
   margin: 0 auto;
   width: 100%;
-  padding: 0 clamp(12px, 4vw, 32px);
+  padding: 0 clamp(10px, 3.5vw, 28px);
   overflow: visible;
 }
 
 .quote-text {
   margin: 0;
   font-family: var(--font-quote);
-  font-size: clamp(24px, 4.6vw, 48px);
+  font-size: clamp(22px, 4.4vw, 46px);
   line-height: 1.25;
   font-weight: 400;
   letter-spacing: 0.01em;
   color: var(--text);
   text-shadow: 0 2px 24px rgba(0,0,0,0.4);
-  overflow-wrap: break-word;
-  word-break: break-word;
-  hyphens: auto;
+  hyphens: none;
+  -webkit-hyphens: none;
+  word-break: normal;
+  overflow-wrap: normal;
   max-width: 100%;
   transition: opacity var(--transition), transform var(--transition), filter var(--transition);
 }
@@ -147,6 +148,16 @@ body {
   font-style: italic;
   text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
   letter-spacing: 0.02em;
+  hyphens: none;
+  -webkit-hyphens: none;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* Fallback only when a single unbreakable token exceeds the container. */
+.quote-text.is-overflowing,
+.quote-text.is-overflowing .keyword {
+  overflow-wrap: break-word;
 }
 
 .icon-btn {
