@@ -85,8 +85,29 @@
   const quoteCategory = document.getElementById('quote-category');
   const rerollBtn = document.getElementById('reroll-btn');
   const copyBtn = document.getElementById('copy-btn');
+  const saveBtn = document.getElementById('save-btn');
   const toast = document.getElementById('toast');
   const filterBtns = document.querySelectorAll('.filter-btn');
+  const quickLayer = document.getElementById('quick-layer');
+  const quickScrim = document.getElementById('quick-scrim');
+  const quickPanel = document.getElementById('quick-panel');
+  const quickBtn = document.getElementById('quick-btn');
+  const quickClose = document.getElementById('quick-close');
+  const quickMute = document.getElementById('quick-mute');
+  const quickMuteIcon = document.getElementById('quick-mute-icon');
+  const quickMuteLabel = document.getElementById('quick-mute-label');
+  const quickSave = document.getElementById('quick-save');
+  const quickSaveIcon = document.getElementById('quick-save-icon');
+  const quickSaveLabel = document.getElementById('quick-save-label');
+  const quickExport = document.getElementById('quick-export');
+  const quickFilter = document.getElementById('quick-filter');
+  const quickBookmark = document.getElementById('quick-bookmark');
+  const quickAudio = document.getElementById('quick-audio');
+  const quickMotion = document.getElementById('quick-motion');
+  const quickRatioDims = document.getElementById('quick-ratio-dims');
+  const quickExportLabel = document.getElementById('quick-export-label');
+  const ratioBtns = document.querySelectorAll('.ratio-btn');
+  const exportBtn = document.getElementById('export-btn');
 
   // Strict per-language scramble alphabets. No cross-script glyphs ever enter a pool.
   const SCRAMBLE_POOLS = {
@@ -102,9 +123,27 @@
   function isDecipherAnim(anim) { return DECIPHER_ANIMS.has(anim); }
   function isTypewriterAnim(anim) { return TYPEWRITER_ANIMS.has(anim); }
 
-  let filter = 'all'; // all | ar | en
+  const FILTER_LABELS = { all: 'ALL', ar: 'AR', en: 'EN', saved: 'SAVED' };
+  let filter = 'all'; // all | ar | en | saved
   let current = null;
   let busy = false;
+  let saved = new Set();
+  let quickOpen = false;
+
+  // ---------- Export ratio (localStorage) ----------
+  const EXPORT_RATIO_KEY = 'qm_export_ratio_v1';
+  const RATIO_ORDER = ['4:5', '9:16', '1:1'];
+  const FALLBACK_RATIOS = {
+    '4:5': { w: 1080, h: 1350, label: '4:5', name: 'Post' },
+    '9:16': { w: 1080, h: 1920, label: '9:16', name: 'Story' },
+    '1:1': { w: 1080, h: 1080, label: '1:1', name: 'Square' }
+  };
+  const RATIO_ALIASES = {
+    '4x5': '4:5', '4-5': '4:5', 'post': '4:5', '1080x1350': '4:5',
+    'story': '9:16', '9x16': '9:16', '9-16': '9:16', '1080x1920': '9:16',
+    'square': '1:1', '1x1': '1:1', '1-1': '1:1', '1080x1080': '1:1'
+  };
+  let exportRatio = '4:5';
 
   // ---------- Lifecycle tracking ----------
   // Every timer / RAF / interval created for a render is registered here and
@@ -205,13 +244,22 @@
     try { localStorage.setItem(seenKey(f), JSON.stringify([...set])); } catch (e) {}
   }
 
+  function markSeen(f, id) {
+    const seen = loadSeen(f);
+    seen.add(id);
+    saveSeen(f, seen);
+  }
+
   function poolFor(f) {
-    if (f === 'all') return window.QUOTES.slice();
-    return window.QUOTES.filter(q => q.lang === f);
+    const quotes = window.QUOTES || [];
+    if (f === 'all') return quotes.slice();
+    if (f === 'saved') return quotes.filter(q => saved.has(q.id));
+    return quotes.filter(q => q.lang === f);
   }
 
   function pickNext(f) {
     const pool = poolFor(f);
+    if (pool.length === 0) return null;
     const seen = loadSeen(f);
     let available = pool.filter(q => !seen.has(q.id));
     if (available.length === 0) {
@@ -223,6 +271,223 @@
     seen.add(choice.id);
     saveSeen(f, seen);
     return choice;
+  }
+
+  // ---------- Bookmarks + ?q= deep links ----------
+  const SAVED_KEY = 'qm_saved_v1';
+
+  function loadSaved() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(SAVED_KEY) || '[]');
+      if (!Array.isArray(raw)) return new Set();
+      const ids = new Set((window.QUOTES || []).map(q => q.id));
+      return new Set(raw.filter(id => typeof id === 'string' && ids.has(id)));
+    } catch (e) {
+      return new Set();
+    }
+  }
+
+  function saveSaved() {
+    try { localStorage.setItem(SAVED_KEY, JSON.stringify([...saved])); } catch (e) {}
+  }
+
+  function quoteById(id) {
+    if (!id) return null;
+    return (window.QUOTES || []).find(q => q.id === id) || null;
+  }
+
+  function readDeepLinkId() {
+    try { return new URLSearchParams(window.location.search).get('q'); }
+    catch (e) { return null; }
+  }
+
+  function syncUrl(q) {
+    if (!q) return;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('q', q.id);
+      window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    } catch (e) {}
+  }
+
+  function updateFilterButtons() {
+    filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === filter));
+    updateQuickPanel();
+  }
+
+  function updateSaveButton(q) {
+    if (saveBtn) {
+      const on = !!(q && saved.has(q.id));
+      saveBtn.classList.toggle('active', on);
+      saveBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      saveBtn.setAttribute('aria-label', on ? 'Remove bookmark' : 'Save quote');
+      saveBtn.title = on ? 'Remove bookmark' : 'Save quote';
+    }
+    updateQuickPanel();
+  }
+
+  function toggleSaved() {
+    if (!current) return;
+    if (saved.has(current.id)) {
+      saved.delete(current.id);
+      showToast('Removed from saved');
+      if (filter === 'saved' && saved.size === 0) {
+        filter = 'all';
+        updateFilterButtons();
+      }
+    } else {
+      saved.add(current.id);
+      showToast('Saved quote');
+    }
+    saveSaved();
+    updateSaveButton(current);
+  }
+
+  // ---------- Export ratio helpers ----------
+  function ratioDefs() {
+    return (window.EXPORT_RATIOS && typeof window.EXPORT_RATIOS === 'object') ? window.EXPORT_RATIOS : FALLBACK_RATIOS;
+  }
+
+  function normalizeRatioValue(value) {
+    if (typeof window.normalizeExportRatio === 'function') {
+      try { return window.normalizeExportRatio(value); } catch (e) {}
+    }
+    const raw = String(value == null ? '' : value).trim().toLowerCase();
+    if (RATIO_ORDER.indexOf(raw) >= 0) return raw;
+    if (RATIO_ALIASES[raw]) return RATIO_ALIASES[raw];
+    return '4:5';
+  }
+
+  function ratioConfigFor(key) {
+    const defs = ratioDefs();
+    const k = normalizeRatioValue(key);
+    const d = defs[k] || FALLBACK_RATIOS[k] || FALLBACK_RATIOS['4:5'];
+    return {
+      key: k,
+      w: Number(d.w) || 1080,
+      h: Number(d.h) || 1350,
+      label: d.label || k,
+      name: d.name || ''
+    };
+  }
+
+  function loadExportRatio() {
+    try {
+      const raw = localStorage.getItem(EXPORT_RATIO_KEY);
+      if (raw == null) return '4:5';
+      const norm = normalizeRatioValue(raw);
+      if (norm !== raw) {
+        try { localStorage.setItem(EXPORT_RATIO_KEY, norm); } catch (e) {}
+      }
+      return norm;
+    } catch (e) {
+      return '4:5';
+    }
+  }
+
+  function saveExportRatio() {
+    try { localStorage.setItem(EXPORT_RATIO_KEY, exportRatio); } catch (e) {}
+  }
+
+  function setExportRatio(value) {
+    exportRatio = normalizeRatioValue(value);
+    saveExportRatio();
+    updateQuickPanel();
+  }
+
+  // ---------- Quick controls + keyboard shortcuts ----------
+  function isMuted() {
+    return !!(window.AudioEngine && typeof window.AudioEngine.isMuted === 'function' && window.AudioEngine.isMuted());
+  }
+
+  function toggleMute() {
+    if (!(window.AudioEngine && typeof window.AudioEngine.toggleMuted === 'function')) return;
+    window.AudioEngine.toggleMuted();
+    updateQuickPanel();
+    showToast(isMuted() ? 'Audio muted' : 'Audio on');
+  }
+
+  function exportCurrent() {
+    if (!current || typeof window.exportCard !== 'function') return;
+    window.exportCard(current, exportRatio);
+  }
+
+  function updateQuickPanel() {
+    if (quickFilter) quickFilter.textContent = FILTER_LABELS[filter] || String(filter || 'all').toUpperCase();
+    const isSaved = !!(current && saved.has(current.id));
+    if (quickBookmark) quickBookmark.textContent = isSaved ? 'Saved' : 'Not saved';
+    const muted = isMuted();
+    if (quickAudio) quickAudio.textContent = muted ? 'Muted' : 'On';
+    const reduced = !!(motionQuery && motionQuery.matches);
+    if (quickMotion) quickMotion.textContent = reduced ? 'Reduced' : 'Full';
+    if (quickMute) {
+      quickMute.classList.toggle('active', muted);
+      quickMute.setAttribute('aria-pressed', muted ? 'true' : 'false');
+      quickMute.setAttribute('aria-label', muted ? 'Unmute audio' : 'Mute audio');
+    }
+    if (quickMuteIcon) quickMuteIcon.textContent = muted ? '🔇' : '🔊';
+    if (quickMuteLabel) quickMuteLabel.textContent = muted ? 'Muted' : 'Audio on';
+    if (quickSave) {
+      quickSave.classList.toggle('active', isSaved);
+      quickSave.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
+      quickSave.setAttribute('aria-label', isSaved ? 'Remove bookmark' : 'Bookmark quote');
+    }
+    if (quickSaveIcon) quickSaveIcon.textContent = isSaved ? '★' : '☆';
+    if (quickSaveLabel) quickSaveLabel.textContent = isSaved ? 'Saved' : 'Bookmark';
+    if (quickBtn) quickBtn.setAttribute('aria-expanded', quickOpen ? 'true' : 'false');
+    const rd = ratioConfigFor(exportRatio);
+    ratioBtns.forEach(b => {
+      const active = b.dataset.ratio === exportRatio;
+      b.classList.toggle('active', active);
+      b.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (quickRatioDims) quickRatioDims.textContent = rd.w + '×' + rd.h + (rd.name ? ' · ' + rd.name : '');
+    if (quickExportLabel) quickExportLabel.textContent = 'Export ' + exportRatio;
+    if (quickExport) {
+      quickExport.setAttribute('aria-label', 'Export ' + (rd.name ? rd.name + ' ' : '') + exportRatio + ' card (' + rd.w + '×' + rd.h + ' PNG)');
+    }
+    if (exportBtn) {
+      const label = 'Export ' + exportRatio + ' card (' + rd.w + '×' + rd.h + ' PNG)';
+      exportBtn.title = label;
+      exportBtn.setAttribute('aria-label', label);
+    }
+  }
+
+  function openQuickPanel() {
+    if (!quickLayer || quickOpen) return;
+    quickOpen = true;
+    quickLayer.hidden = false;
+    updateQuickPanel();
+    if (quickPanel && typeof quickPanel.focus === 'function') {
+      try { quickPanel.focus({ preventScroll: true }); } catch (e) { quickPanel.focus(); }
+    }
+  }
+
+  function closeQuickPanel() {
+    if (!quickLayer || !quickOpen) return;
+    quickOpen = false;
+    quickLayer.hidden = true;
+    if (quickBtn) {
+      quickBtn.setAttribute('aria-expanded', 'false');
+      try { quickBtn.focus({ preventScroll: true }); } catch (e) { quickBtn.focus(); }
+    }
+    updateQuickPanel();
+  }
+
+  function toggleQuickPanel() {
+    if (quickOpen) closeQuickPanel();
+    else openQuickPanel();
+  }
+
+  function isTypingTarget(target) {
+    if (!target || target.nodeType !== 1) return false;
+    const tag = target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    if (target.isContentEditable) return true;
+    if (typeof target.closest === 'function') {
+      if (target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return true;
+    }
+    return false;
   }
 
   // ---------- DOM helpers ----------
@@ -354,7 +619,10 @@
   }
 
   // ---------- Render ----------
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  function isReducedMotion() {
+    return !!(motionQuery && motionQuery.matches);
+  }
 
   // Only enable the break-word fallback when a single token truly exceeds the box.
   function updateOverflowFallback() {
@@ -415,7 +683,7 @@
       window.CanvasEngine.setScene(scene.name, theme.palette, scene.params, interaction, theme.surfaceBand);
     }
 
-    if (reducedMotion) {
+    if (isReducedMotion()) {
       quoteText.classList.add('revealed');
       return;
     }
@@ -509,6 +777,20 @@
   }
 
   function transitionTo(q) {
+    if (isReducedMotion()) {
+      // Reduced motion: no exit/enter choreography and no pending transition
+      // timers. Swap the quote immediately and leave the UI settled.
+      cancelAllPending();
+      busy = false;
+      rerollBtn.classList.remove('spinning');
+      quoteText.classList.remove('is-exiting');
+      current = q;
+      renderQuote(q);
+      updateSaveButton(q);
+      syncUrl(q);
+      if (window.AudioEngine) window.AudioEngine.playReroll(q);
+      return;
+    }
     if (busy) {
       // A reroll while busy cancels the in-flight transition and starts fresh.
       cancelAllPending();
@@ -535,6 +817,8 @@
       quoteText.classList.remove('is-exiting');
       current = q;
       renderQuote(q);
+      updateSaveButton(q);
+      syncUrl(q);
       if (window.AudioEngine) window.AudioEngine.playReroll(q);
       later(() => {
         busy = false;
@@ -545,12 +829,26 @@
 
   function reroll() {
     const q = pickNext(filter);
+    if (!q) {
+      if (filter === 'saved') {
+        filter = 'all';
+        updateFilterButtons();
+        showToast('No saved quotes — showing all');
+        const fallback = pickNext('all');
+        if (fallback) transitionTo(fallback);
+      }
+      return;
+    }
     transitionTo(q);
   }
 
   function setFilter(f) {
+    if (f === 'saved' && saved.size === 0) {
+      showToast('No saved quotes yet');
+      return;
+    }
     filter = f;
-    filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === f));
+    updateFilterButtons();
     reroll();
   }
 
@@ -576,24 +874,104 @@
   }
 
   function init() {
-    const first = pickNext('all');
+    saved = loadSaved();
+    exportRatio = loadExportRatio();
+    const linked = quoteById(readDeepLinkId());
+    let first = linked;
+    if (linked) {
+      markSeen('all', linked.id);
+      markSeen(linked.lang === 'ar' ? 'ar' : 'en', linked.id);
+    } else {
+      first = pickNext('all');
+    }
+    if (!first) return;
     current = first;
+    filter = 'all';
+    updateFilterButtons();
+    updateSaveButton(first);
     renderQuote(first, first.theme.motion.enter);
-    filterBtns.forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
+    syncUrl(first);
   }
 
   filterBtns.forEach(b => b.addEventListener('click', () => setFilter(b.dataset.filter)));
   rerollBtn.addEventListener('click', reroll);
   copyBtn.addEventListener('click', copyQuote);
+  if (saveBtn) saveBtn.addEventListener('click', toggleSaved);
   const muteBtn = document.getElementById('mute-btn');
-  if (muteBtn) muteBtn.addEventListener('click', () => window.AudioEngine && window.AudioEngine.toggleMuted());
-  const exportBtn = document.getElementById('export-btn');
-  if (exportBtn) exportBtn.addEventListener('click', () => { if (current && window.exportCard) window.exportCard(current); });
+  if (muteBtn) muteBtn.addEventListener('click', toggleMute);
+  if (exportBtn) exportBtn.addEventListener('click', exportCurrent);
+  ratioBtns.forEach(b => b.addEventListener('click', () => setExportRatio(b.dataset.ratio)));
+
+  if (quickBtn) quickBtn.addEventListener('click', toggleQuickPanel);
+  if (quickClose) quickClose.addEventListener('click', closeQuickPanel);
+  if (quickScrim) quickScrim.addEventListener('click', closeQuickPanel);
+  if (quickMute) quickMute.addEventListener('click', toggleMute);
+  if (quickSave) quickSave.addEventListener('click', toggleSaved);
+  if (quickExport) quickExport.addEventListener('click', exportCurrent);
+  function handleMotionPreferenceChange() {
+    if (isReducedMotion()) resetPointerState();
+    updateQuickPanel();
+  }
+  if (motionQuery && typeof motionQuery.addEventListener === 'function') {
+    motionQuery.addEventListener('change', handleMotionPreferenceChange);
+  } else if (motionQuery && typeof motionQuery.addListener === 'function') {
+    motionQuery.addListener(handleMotionPreferenceChange);
+  }
+
+  let composing = false;
+  window.addEventListener('compositionstart', () => { composing = true; });
+  window.addEventListener('compositionend', () => { composing = false; });
 
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !e.repeat) {
+    if (e.isComposing || composing || e.keyCode === 229 || e.key === 'Process') return;
+
+    if (e.key === 'Escape' || e.key === 'Esc') {
+      if (quickOpen) {
+        e.preventDefault();
+        closeQuickPanel();
+      }
+      return;
+    }
+
+    if (isTypingTarget(e.target)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+      if (e.repeat) return;
+      e.preventDefault();
+      toggleQuickPanel();
+      return;
+    }
+
+    if (e.code === 'Space' || e.key === ' ' || e.key === 'Space' || e.key === 'Spacebar') {
+      if (e.repeat || e.shiftKey) return;
       e.preventDefault();
       reroll();
+      return;
+    }
+
+    if (e.shiftKey) return;
+    const lower = typeof e.key === 'string' && e.key.length === 1 ? e.key.toLowerCase() : '';
+    const code = e.code || '';
+
+    if (lower === 'm' || code === 'KeyM') {
+      if (e.repeat) return;
+      e.preventDefault();
+      toggleMute();
+      return;
+    }
+
+    if (lower === 's' || code === 'KeyS') {
+      if (e.repeat) return;
+      e.preventDefault();
+      exportCurrent();
+      return;
+    }
+
+    if (lower === 'f' || code === 'KeyF') {
+      if (e.repeat) return;
+      e.preventDefault();
+      toggleSaved();
     }
   });
 
@@ -620,16 +998,15 @@
     reroll();
   });
 
-  if (!reducedMotion) {
-    stage.addEventListener('mousemove', (e) => {
-      queuePointer(e.clientX, e.clientY);
-      if (window.CanvasEngine) window.CanvasEngine.setPointer(e.clientX, e.clientY);
-    }, { passive: true });
-    stage.addEventListener('mouseleave', () => {
-      resetPointerState();
-      if (window.CanvasEngine) window.CanvasEngine.setPointer(-9999, -9999);
-    });
-  }
+  stage.addEventListener('mousemove', (e) => {
+    if (isReducedMotion()) return;
+    queuePointer(e.clientX, e.clientY);
+    if (window.CanvasEngine) window.CanvasEngine.setPointer(e.clientX, e.clientY);
+  }, { passive: true });
+  stage.addEventListener('mouseleave', () => {
+    resetPointerState();
+    if (window.CanvasEngine) window.CanvasEngine.setPointer(-9999, -9999);
+  });
 
   // Test/audit hook: render a specific quote with a forced animation, bypassing shuffle.
   window.__qmRender = function (id, anim) {
@@ -642,11 +1019,13 @@
     clearExitClasses();
     quoteText.classList.remove('is-exiting');
     current = q;
+    updateSaveButton(q);
     renderQuote(q, anim || q.theme.motion.enter);
     return true;
   };
   window.__qmState = function () {
     const t = (current && current.theme) || {};
+    const rd = ratioConfigFor(exportRatio);
     return {
       currentId: current && current.id,
       busy,
@@ -667,9 +1046,33 @@
       easing: t.motion && t.motion.easing,
       cursorMode: t.interaction && t.interaction.cursorMode,
       secondaryAction: t.interaction && t.interaction.secondaryAction,
-      audioProfile: t.audio && t.audio.profile
+      audioProfile: t.audio && t.audio.profile,
+      filter,
+      saved: Array.from(saved),
+      savedCount: saved.size,
+      isSaved: !!(current && saved.has(current.id)),
+      muted: isMuted(),
+      reducedMotion: !!(motionQuery && motionQuery.matches),
+      quickOpen,
+      urlQ: readDeepLinkId(),
+      exportRatio,
+      exportDims: rd.w + '×' + rd.h,
+      exportRatioName: rd.name
     };
   };
+
+  window.addEventListener('popstate', () => {
+    const want = readDeepLinkId();
+    const q = quoteById(want);
+    if (!q) {
+      // Unknown / missing ?q= on history navigation: keep the current valid
+      // quote and normalize the URL back to its canonical ID.
+      if (current && want !== current.id) syncUrl(current);
+      return;
+    }
+    if (current && current.id === q.id) return;
+    transitionTo(q);
+  });
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);

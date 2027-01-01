@@ -1,10 +1,40 @@
-// Quote Me v9.2 shareable image-card export (PNG).
+// Quote Me v9.3 shareable image-card export (PNG): 4:5 Post, 9:16 Story, 1:1 Square.
 // Prefix-aware canvas renderer for the 48 identities: surface families/variants,
 // band textures, frames, keyword styles, typography weights and layouts.
 (function () {
   'use strict';
 
   const W = 1080, H = 1350, PAD = 96, FRAME_GAP = 42;
+
+  // Export ratio table. 4:5 (1080x1350) is the default Post card; Story and
+  // Square reuse every identity while scaling margins, frames, motifs and type.
+  const EXPORT_RATIOS = {
+    '4:5': { w: 1080, h: 1350, label: '4:5', name: 'Post', blockTop: 170, blockBottom: 1030, maxSize: 70, metaOffset: 232, footerOffset: 58 },
+    '9:16': { w: 1080, h: 1920, label: '9:16', name: 'Story', blockTop: 250, blockBottom: 1510, maxSize: 84, metaOffset: 300, footerOffset: 80 },
+    '1:1': { w: 1080, h: 1080, label: '1:1', name: 'Square', blockTop: 152, blockBottom: 760, maxSize: 64, metaOffset: 200, footerOffset: 56 }
+  };
+  const DEFAULT_EXPORT_RATIO = '4:5';
+  const RATIO_ALIASES = {
+    '4x5': '4:5', '4-5': '4:5', 'post': '4:5', '1080x1350': '4:5',
+    'story': '9:16', '9x16': '9:16', '9-16': '9:16', '1080x1920': '9:16',
+    'square': '1:1', '1x1': '1:1', '1-1': '1:1', '1080x1080': '1:1'
+  };
+
+  function normalizeExportRatio(ratio) {
+    const raw = String(ratio == null ? '' : ratio).trim().toLowerCase();
+    if (EXPORT_RATIOS[raw]) return raw;
+    if (RATIO_ALIASES[raw]) return RATIO_ALIASES[raw];
+    return DEFAULT_EXPORT_RATIO;
+  }
+
+  function ratioConfig(ratio) {
+    return EXPORT_RATIOS[normalizeExportRatio(ratio)];
+  }
+
+  // Unified decorative scale derived from canvas area vs the 1080x1350 base.
+  function exportScale(w, h) {
+    return Math.sqrt((w * h) / (W * H));
+  }
 
   function clamp(v, lo, hi) { return Math.min(hi, Math.max(lo, v)); }
 
@@ -222,12 +252,13 @@
   };
 
   function drawLineSet(ctx, color, alpha, angle, gap, width) {
-    const g = Math.max(4, gap || 16), span = Math.hypot(W, H);
+    const W = ctx.canvas.width, H = ctx.canvas.height, S = exportScale(W, H);
+    const g = Math.max(4 * S, (gap || 16) * S), span = Math.hypot(W, H);
     ctx.save();
     ctx.translate(W / 2, H / 2);
     ctx.rotate((Number(angle) || 0) * Math.PI / 180);
     ctx.strokeStyle = rgba(color, alpha);
-    ctx.lineWidth = Math.max(1, width || 1);
+    ctx.lineWidth = Math.max(1, (width || 1) * S);
     const count = Math.min(260, Math.ceil(span / g));
     for (let i = -count; i <= count; i++) {
       const y = i * g;
@@ -239,6 +270,7 @@
   function drawBandTexture(ctx, band, p) {
     const t = BAND_TEXTURES[band];
     if (!t) return;
+    const W = ctx.canvas.width, H = ctx.canvas.height, S = exportScale(W, H);
     const color = roleColor(t.c, p), alpha = t.a || 0.05;
     ctx.save();
     if (t.k === 'glow') {
@@ -258,26 +290,27 @@
     } else if (t.k === 'ledger') {
       drawLineSet(ctx, color, alpha, 0, t.gap, 1);
       ctx.strokeStyle = rgba(roleColor('accent', p), alpha * 1.4);
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(t.x, 0); ctx.lineTo(t.x, H); ctx.stroke();
+      ctx.lineWidth = Math.max(1, S);
+      const lx = (t.x || 53) * S;
+      ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, H); ctx.stroke();
     } else if (t.k === 'rings') {
       const sets = [{ x: t.x, y: t.y, gap: t.gap, w: t.w, c: color, a: alpha }, t.second || null].filter(Boolean);
       for (const s of sets) {
         const c = s === t.second ? roleColor(s.c, p) : s.c;
         const maxR = Math.hypot(W, H) * 1.1;
-        const gap = Math.max(6, s.gap), count = Math.min(90, Math.ceil(maxR / gap));
+        const gap = Math.max(6 * S, (s.gap || 12) * S), count = Math.min(90, Math.ceil(maxR / gap));
         ctx.strokeStyle = rgba(c, s.a === t.a ? alpha : s.a);
-        ctx.lineWidth = Math.max(1, s.w || 1);
+        ctx.lineWidth = Math.max(1, (s.w || 1) * S);
         for (let i = 1; i <= count; i++) {
           ctx.beginPath(); ctx.arc(s.x * W, s.y * H, i * gap, 0, Math.PI * 2); ctx.stroke();
         }
       }
     } else if (t.k === 'dots' || t.k === 'bokeh') {
       const rnd = mulberry32(t.seed || 7);
-      const n = clamp(t.n || 40, 1, 140);
+      const n = clamp(Math.round((t.n || 40) * S * S), 1, 140);
       for (let i = 0; i < n; i++) {
         const x = rnd() * W, y = rnd() * H;
-        const r = (t.rmin || 1) + rnd() * ((t.rmax || 3) - (t.rmin || 1));
+        const r = ((t.rmin || 1) + rnd() * ((t.rmax || 3) - (t.rmin || 1))) * S;
         if (t.k === 'bokeh') ellipseFill(ctx, x, y, r * 2.4, r * 2.4, [[0, rgba(color, alpha)], [.55, rgba(color, alpha * .45)], [1, rgba(color, 0)]]);
         else { ctx.fillStyle = rgba(color, alpha * (.5 + rnd() * .5)); ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
       }
@@ -297,7 +330,7 @@
         }
       } else if (t.kind === 'ray') {
         ctx.strokeStyle = rgba(color, alpha);
-        ctx.lineWidth = 1.5;
+        ctx.lineWidth = Math.max(1, 1.5 * S);
         const R = Math.hypot(W, H);
         for (let i = 0; i < n; i++) {
           const a = i * step;
@@ -320,12 +353,12 @@
       for (const b of t.bands) {
         const y = (b[0] - .5) * span;
         ctx.fillStyle = rgba(color, alpha);
-        ctx.fillRect(-span, y, span * 2, Math.max(2, b[1] * span));
+        ctx.fillRect(-span, y, span * 2, Math.max(2 * S, b[1] * span));
       }
       ctx.restore();
     } else if (t.k === 'slashes') {
       ctx.strokeStyle = rgba(color, alpha);
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1, 2 * S);
       ctx.beginPath();
       for (const l of t.cuts) {
         const rad = l[0] * Math.PI / 180;
@@ -336,10 +369,10 @@
       ctx.stroke();
     } else if (t.k === 'sprout') {
       ctx.strokeStyle = rgba(color, alpha);
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(1, 2 * S);
       for (let i = 0; i < 7; i++) {
         const x = (t.x1 + (t.x2 - t.x1) * (i / 6)) * W;
-        ctx.beginPath(); ctx.moveTo(x, H); ctx.quadraticCurveTo(x + 28 * Math.sin(i), H * .55, x + (i % 2 ? 42 : -34), H * .24); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(x, H); ctx.quadraticCurveTo(x + 28 * S * Math.sin(i), H * .55, x + (i % 2 ? 42 : -34) * S, H * .24); ctx.stroke();
       }
     }
     ctx.restore();
@@ -348,6 +381,7 @@
   function drawBandVignette(ctx, band, p) {
     const t = BAND_TEXTURES[band];
     if (!t) return;
+    const W = ctx.canvas.width, H = ctx.canvas.height;
     const light = luminance(p.bg || '#000000') > .55;
     const dark = '#000000';
     const a = light ? 0.16 : 0.48;
@@ -367,6 +401,7 @@
   }
 
   function drawSurface(ctx, theme) {
+    const W = ctx.canvas.width, H = ctx.canvas.height;
     const p = theme.palette || {};
     const bg = p.bg || '#0a0a0f', surface = p.surface || '#13131a';
     const accent = p.accent || '#d4af37', keyword = p.keyword || accent;
@@ -567,16 +602,17 @@
     const accent = p.accent || keyword, ink = p.ink || '#f5f1e8';
     const frame = String(theme.frame || '');
     const mode = String(theme.surfaceMode || '');
-    const g = 38;
+    const W = ctx.canvas.width, H = ctx.canvas.height, S = exportScale(W, H);
+    const g = 38 * S;
     const { family, cfg } = frameConfig(frame);
     ctx.save();
     if (mode.indexOf('framed-') === 0) {
-      ctx.strokeStyle = rgba(border, 0.85); ctx.lineWidth = 1.5;
-      ctx.strokeRect(24, 24, W - 48, H - 48);
+      ctx.strokeStyle = rgba(border, 0.85); ctx.lineWidth = Math.max(1, 1.5 * S);
+      ctx.strokeRect(24 * S, 24 * S, W - 48 * S, H - 48 * S);
     }
     if (!cfg || !Object.keys(cfg).length) {
       // legacy / unknown frame: thin border only
-      if (frame) { ctx.strokeStyle = rgba(border, 0.9); ctx.lineWidth = 1.5; ctx.strokeRect(g, g, W - g * 2, H - g * 2); }
+      if (frame) { ctx.strokeStyle = rgba(border, 0.9); ctx.lineWidth = Math.max(1, 1.5 * S); ctx.strokeRect(g, g, W - g * 2, H - g * 2); }
       ctx.restore();
       return;
     }
@@ -584,27 +620,27 @@
     if (family === 'hairline') {
       const m = g * cfg.inset;
       const col = frameColor(cfg.color, p, cfg.mix);
-      roundRect(ctx, m, m, W - m * 2, H - m * 2, cfg.radius || 0);
-      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1, cfg.bw * 1.4); ctx.stroke();
+      roundRect(ctx, m, m, W - m * 2, H - m * 2, (cfg.radius || 0) * S);
+      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1, cfg.bw * 1.4 * S); ctx.stroke();
     } else if (family === 'double') {
-      const m1 = g * cfg.i1, m2 = g * cfg.i2, bw = Math.max(1, cfg.bw * 1.4);
+      const m1 = g * cfg.i1, m2 = g * cfg.i2, bw = Math.max(1, cfg.bw * 1.4 * S);
       const c1 = frameColor(cfg.color, p, cfg.mix1), c2 = frameColor(cfg.color, p, cfg.mix2);
-      roundRect(ctx, m1, m1, W - m1 * 2, H - m1 * 2, cfg.radius || 0);
+      roundRect(ctx, m1, m1, W - m1 * 2, H - m1 * 2, (cfg.radius || 0) * S);
       ctx.strokeStyle = rgba(c1, op); ctx.lineWidth = bw; ctx.stroke();
-      roundRect(ctx, m2, m2, W - m2 * 2, H - m2 * 2, Math.max(0, (cfg.radius || 0) + 4));
+      roundRect(ctx, m2, m2, W - m2 * 2, H - m2 * 2, Math.max(0, ((cfg.radius || 0) + 4) * S));
       ctx.strokeStyle = rgba(c2, op * .8); ctx.lineWidth = Math.max(1, bw * .65); ctx.stroke();
     } else if (family === 'corner') {
-      const inset = g * cfg.inset, arm = cfg.arm, len = Math.max(24, arm * 1.6);
+      const inset = g * cfg.inset, arm = cfg.arm * S, len = Math.max(24 * S, arm * 1.6);
       const x0 = inset, y0 = inset, x1 = W - inset, y1 = H - inset;
-      ctx.strokeStyle = rgba(frameColor(cfg.color, p), op); ctx.lineWidth = Math.max(1.5, cfg.thick * 1.4);
+      ctx.strokeStyle = rgba(frameColor(cfg.color, p), op); ctx.lineWidth = Math.max(1.5 * S, cfg.thick * 1.4 * S);
       const corners = [[x0, y0, 1, 1], [x1, y0, -1, 1], [x0, y1, 1, -1], [x1, y1, -1, -1]];
       for (const c of corners) {
         ctx.beginPath(); ctx.moveTo(c[0] + c[2] * len, c[1]); ctx.lineTo(c[0], c[1]); ctx.lineTo(c[0], c[1] + c[3] * len); ctx.stroke();
       }
     } else if (family === 'bracket') {
-      const off = g * cfg.off, w = cfg.width, bh = H * cfg.block;
+      const off = g * cfg.off, w = cfg.width * S, bh = H * cfg.block;
       const xL = off, xR = W - off, y0 = (H - bh) / 2, y1 = (H + bh) / 2;
-      ctx.strokeStyle = rgba(frameColor(cfg.color, p), op); ctx.lineWidth = Math.max(1.5, cfg.bw * 1.4);
+      ctx.strokeStyle = rgba(frameColor(cfg.color, p), op); ctx.lineWidth = Math.max(1.5 * S, cfg.bw * 1.4 * S);
       ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(xL + w, y0); ctx.lineTo(xL, y0); ctx.lineTo(xL, y1); ctx.lineTo(xL + w, y1);
@@ -614,18 +650,18 @@
       const top = family === 'rule-top';
       const m = g * (cfg.pos || 1);
       const y = top ? m : H - m;
-      const insetX = PAD + (cfg.inline || 0) * W;
+      const insetX = PAD * S + (cfg.inline || 0) * W;
       const col = frameColor(cfg.color, p);
-      const x0 = Math.max(24, insetX), x1 = Math.min(W - 24, W - insetX);
+      const x0 = Math.max(24 * S, insetX), x1 = Math.min(W - 24 * S, W - insetX);
       const grd = ctx.createLinearGradient(x0, y, x1, y);
       grd.addColorStop(0, rgba(col, op));
       grd.addColorStop(clamp(cfg.stop != null ? cfg.stop : .6, 0.05, .95), rgba(col, op * .45));
       grd.addColorStop(1, rgba(col, 0));
       ctx.fillStyle = grd;
-      ctx.fillRect(x0, y - cfg.h / 2, Math.max(0, x1 - x0), Math.max(1, cfg.h));
+      ctx.fillRect(x0, y - cfg.h * S / 2, Math.max(0, x1 - x0), Math.max(1, cfg.h * S));
     } else if (family === 'side-bar') {
-      const off = g * cfg.off, w = cfg.w, bh = H * cfg.block;
-      const y0 = cfg.block >= 1 ? PAD : (H - bh) / 2;
+      const off = g * cfg.off, w = cfg.w * S, bh = H * cfg.block;
+      const y0 = cfg.block >= 1 ? PAD * S : (H - bh) / 2;
       const c1 = frameColor(cfg.color, p), c2 = frameColor(cfg.color2 || cfg.color, p);
       const grd = ctx.createLinearGradient(0, y0, 0, y0 + bh);
       grd.addColorStop(0, rgba(c1, op)); grd.addColorStop(1, rgba(c2, op * .6));
@@ -635,21 +671,21 @@
     } else if (family === 'ticket') {
       const x = g * cfg.inset, y = g * cfg.inline;
       const col = frameColor(cfg.color, p, cfg.mix);
-      roundRect(ctx, x, y, W - x * 2, H - y * 2, cfg.radius || 0);
+      roundRect(ctx, x, y, W - x * 2, H - y * 2, (cfg.radius || 0) * S);
       ctx.strokeStyle = rgba(col, op);
-      ctx.lineWidth = Math.max(1.2, cfg.bw * 1.3);
+      ctx.lineWidth = Math.max(1.2 * S, cfg.bw * 1.3 * S);
       applyDash(ctx, cfg.style, ctx.lineWidth);
       ctx.stroke();
       ctx.setLineDash([]); ctx.lineCap = 'butt';
       // punched notch on the left edge
-      const hy = H * (cfg.holeY != null ? cfg.holeY : .5), hr = cfg.hole || 10;
+      const hy = H * (cfg.holeY != null ? cfg.holeY : .5), hr = (cfg.hole || 10) * S;
       ctx.fillStyle = p.bg || '#000';
       ctx.beginPath(); ctx.arc(x, hy, hr, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = rgba(col, op * .9); ctx.lineWidth = Math.max(1, cfg.bw);
+      ctx.strokeStyle = rgba(col, op * .9); ctx.lineWidth = Math.max(1, cfg.bw * S);
       ctx.beginPath(); ctx.arc(x, hy, hr, -Math.PI / 2, Math.PI / 2); ctx.stroke();
       // stub tear line
-      ctx.setLineDash([8, 8]);
-      ctx.strokeStyle = rgba(col, op * .4); ctx.lineWidth = 1;
+      ctx.setLineDash([8 * S, 8 * S]);
+      ctx.strokeStyle = rgba(col, op * .4); ctx.lineWidth = Math.max(1, S);
       ctx.beginPath(); ctx.moveTo(x + hr * 1.5, hy); ctx.lineTo(W - x - hr * 0.4, hy); ctx.stroke();
       ctx.setLineDash([]);
     } else if (family === 'stamp') {
@@ -660,13 +696,14 @@
       ctx.rotate((cfg.rot || 0) * Math.PI / 180);
       const hw = W / 2 - x, hh = H / 2 - y;
       ctx.strokeStyle = rgba(col, op);
-      ctx.lineWidth = Math.max(1.5, cfg.bw * 1.3);
+      ctx.lineWidth = Math.max(1.5 * S, cfg.bw * 1.3 * S);
       if (cfg.style === 'double') {
-        roundRect(ctx, -hw, -hh, hw * 2, hh * 2, cfg.radius || 0); ctx.stroke();
-        ctx.lineWidth = Math.max(1, cfg.bw * .7);
-        roundRect(ctx, -hw + 10, -hh + 10, hw * 2 - 20, hh * 2 - 20, Math.max(0, (cfg.radius || 0) - 2)); ctx.stroke();
+        roundRect(ctx, -hw, -hh, hw * 2, hh * 2, (cfg.radius || 0) * S); ctx.stroke();
+        ctx.lineWidth = Math.max(1, cfg.bw * .7 * S);
+        const ins = 10 * S;
+        roundRect(ctx, -hw + ins, -hh + ins, hw * 2 - ins * 2, hh * 2 - ins * 2, Math.max(0, ((cfg.radius || 0) - 2) * S)); ctx.stroke();
       } else {
-        roundRect(ctx, -hw, -hh, hw * 2, hh * 2, cfg.radius || 0);
+        roundRect(ctx, -hw, -hh, hw * 2, hh * 2, (cfg.radius || 0) * S);
         applyDash(ctx, cfg.style, ctx.lineWidth);
         ctx.stroke();
       }
@@ -675,9 +712,9 @@
       const col = frameColor(cfg.color, p, cfg.mix);
       const x0 = g * cfg.inline, x1 = W - g * cfg.inline;
       const yTop = g * cfg.inset, yBot = H - g * cfg.bottom;
-      const r = Math.min(cfg.archR || 200, (x1 - x0) / 2);
-      const baseR = Math.max(0, cfg.baseR || 0);
-      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1.2, cfg.bw * 1.4);
+      const r = Math.min((cfg.archR || 200) * S, (x1 - x0) / 2);
+      const baseR = Math.max(0, (cfg.baseR || 0) * S);
+      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1.2 * S, cfg.bw * 1.4 * S);
       ctx.beginPath();
       ctx.moveTo(x0, yBot);
       ctx.lineTo(x0, yTop + r);
@@ -688,46 +725,41 @@
       if (baseR > 0) { ctx.quadraticCurveTo(x1, yBot, x1 - baseR, yBot); ctx.lineTo(x0 + baseR, yBot); ctx.quadraticCurveTo(x0, yBot, x0, yBot); }
       ctx.closePath(); ctx.stroke();
       // inner arch shadow line
-      ctx.strokeStyle = rgba(col, op * .28); ctx.lineWidth = 1;
-      const d = 10;
+      ctx.strokeStyle = rgba(col, op * .28); ctx.lineWidth = Math.max(1, S);
+      const d = 10 * S;
       ctx.beginPath();
       ctx.moveTo(x0 + d, yBot - d * .5);
       ctx.lineTo(x0 + d, yTop + r);
-      ctx.arcTo(x0 + d, yTop + d, x0 + r, yTop + d, Math.max(8, r - d * .6));
+      ctx.arcTo(x0 + d, yTop + d, x0 + r, yTop + d, Math.max(8 * S, r - d * .6));
       ctx.lineTo(x1 - r, yTop + d);
-      ctx.arcTo(x1 - d, yTop + d, x1 - d, yTop + r, Math.max(8, r - d * .6));
+      ctx.arcTo(x1 - d, yTop + d, x1 - d, yTop + r, Math.max(8 * S, r - d * .6));
       ctx.lineTo(x1 - d, yBot - d * .5);
       ctx.stroke();
     } else if (family === 'grid') {
       const x = g * cfg.inline, y = g * cfg.inset;
-      const cell = cfg.cell || 32, col = frameColor(cfg.color, p, cfg.mix);
+      const cell = (cfg.cell || 32) * S, col = frameColor(cfg.color, p, cfg.mix);
       const lineCol = cfg.line === 'keyword' ? keyword : cfg.line === 'accent' ? accent : ink;
-      ctx.strokeStyle = rgba(lineCol, (cfg.lineOp || 5) / 100); ctx.lineWidth = cfg.lineW || 1;
+      ctx.strokeStyle = rgba(lineCol, (cfg.lineOp || 5) / 100); ctx.lineWidth = Math.max(1, (cfg.lineW || 1) * S);
       for (let gx = x + cell; gx < W - x; gx += cell) { ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx, H - y); ctx.stroke(); }
       for (let gy = y + cell; gy < H - y; gy += cell) { ctx.beginPath(); ctx.moveTo(x, gy); ctx.lineTo(W - x, gy); ctx.stroke(); }
-      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1.2, cfg.bw * 1.4);
+      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1.2 * S, cfg.bw * 1.4 * S);
       ctx.strokeRect(x, y, W - x * 2, H - y * 2);
     } else if (family === 'notch') {
-      const x = g * cfg.inline, y = g * cfg.inset, cut = Math.min(cfg.cut || 16, Math.min(x, y) + 20);
+      const x = g * cfg.inline, y = g * cfg.inset, cut = Math.min((cfg.cut || 16) * S, Math.min(x, y) * .6);
       const col = frameColor(cfg.color, p, cfg.mix);
-      const pts = [
-        [x + cut, y], [W - x - cut, y], [W - x, y + cut],
-        [W - x, H - y - cut], [W - x - cut, H - y], [x + cut, H - y],
-        [x, H - y - cut], [x, y + cut]
-      ];
       function notchPath(insetPx) {
         const ix = x + insetPx, iy = y + insetPx;
-        const ic = Math.max(3, cut - insetPx * .4);
+        const ic = Math.max(3 * S, cut - insetPx * .4);
         ctx.beginPath();
         ctx.moveTo(ix + ic, iy); ctx.lineTo(W - ix - ic, iy); ctx.lineTo(W - ix, iy + ic);
         ctx.lineTo(W - ix, H - iy - ic); ctx.lineTo(W - ix - ic, H - iy); ctx.lineTo(ix + ic, H - iy);
         ctx.lineTo(ix, H - iy - ic); ctx.lineTo(ix, iy + ic); ctx.closePath();
       }
-      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1.2, cfg.bw * 1.4);
+      ctx.strokeStyle = rgba(col, op); ctx.lineWidth = Math.max(1.2 * S, cfg.bw * 1.4 * S);
       if (cfg.style === 'double') {
         notchPath(0); ctx.stroke();
-        ctx.lineWidth = Math.max(1, cfg.bw * .8);
-        notchPath(9); ctx.stroke();
+        ctx.lineWidth = Math.max(1, cfg.bw * .8 * S);
+        notchPath(9 * S); ctx.stroke();
       } else {
         notchPath(0);
         applyDash(ctx, cfg.style, ctx.lineWidth);
@@ -770,6 +802,7 @@
   }
 
   function wrapLines(ctx, words, f, maxW) {
+    ctx.font = f.base;
     const spaceW = ctx.measureText(' ').width || f.kwSize * 0.28;
     const lines = [];
     let line = { words: [], width: 0 };
@@ -791,15 +824,38 @@
     return { lines, spaceW };
   }
 
-  function fitQuote(ctx, theme, words, maxW, maxH) {
+  function fitQuote(ctx, theme, words, maxW, maxH, maxSize) {
     const lh = Math.min(1.7, Math.max(1.08, Number(theme.typography && theme.typography.lineHeight) || 1.3));
-    for (let size = 70; size >= 36; size -= 2) {
+    const startSize = Math.max(20, Math.round(Number(maxSize) || 70));
+    let smallest = null;
+    for (let size = startSize; size >= 20; size -= 2) {
       const f = fontsFor(theme, size);
       const { lines, spaceW } = wrapLines(ctx, words, f, maxW);
+      let widest = 0;
+      for (const line of lines) if (line.width > widest) widest = line.width;
       const lineH = size * lh;
       const blockH = lines.length * lineH;
-      if (blockH <= maxH || size === 36) return { size, f, lines, spaceW, lineH, blockH };
+      const candidate = { size, f, lines, spaceW, lineH, blockH, widest };
+      smallest = candidate;
+      if (blockH <= maxH && widest <= maxW) return candidate;
     }
+    // Emergency floor: proportionally shrink the smallest candidate so neither
+    // an unbreakable word nor an unusually tall stack can escape its box.
+    if (smallest) {
+      const k = Math.min(1, maxH / Math.max(1, smallest.blockH), maxW / Math.max(1, smallest.widest));
+      if (k < 0.999) {
+        const size = Math.max(10, Math.floor(smallest.size * k));
+        if (size < smallest.size) {
+          const f = fontsFor(theme, size);
+          const { lines, spaceW } = wrapLines(ctx, words, f, maxW);
+          let widest = 0;
+          for (const line of lines) if (line.width > widest) widest = line.width;
+          const lineH = size * lh;
+          return { size, f, lines, spaceW, lineH, blockH: lines.length * lineH, widest };
+        }
+      }
+    }
+    return smallest;
   }
 
   // Per-style keyword parameters mirrored from styles.css. Colors are role names.
@@ -1069,18 +1125,31 @@
     return cfg;
   }
 
-  async function renderCard(q) {
-    if (document.fonts && document.fonts.ready) {
-      try { await document.fonts.ready; } catch (e) {}
-    }
-    const Wc = W, Hc = H;
-    const canvas = document.createElement('canvas');
-    canvas.width = Wc; canvas.height = Hc;
-    const ctx = canvas.getContext('2d');
+  async function renderCard(q, ratio) {
+    const ratioKey = normalizeExportRatio(ratio);
+    const cfg = EXPORT_RATIOS[ratioKey];
+    const Wc = cfg.w, Hc = cfg.h;
+    const S = exportScale(Wc, Hc);
     const theme = q.theme || {};
     const p = theme.palette || {};
     const typo = theme.typography || {};
     const rtl = q.lang === 'ar';
+    const metaWeight = Number(typo.capsWeight) || Number(typo.keywordWeight) || Number(typo.weight) || 400;
+    const family = fontFamily(theme);
+
+    if (document.fonts) {
+      const sample = String(q.text || '').replace(/<[^>]+>/g, '') + ' ' + String(q.author || '');
+      const checks = [
+        fontString(typo.weight || 400, typo.style || 'normal', 48, family),
+        fontString(metaWeight, 'normal', Math.max(18, Math.round(30 * S)), family)
+      ];
+      try { await Promise.all(checks.map(f => document.fonts.load(f, sample))); } catch (e) {}
+      if (document.fonts.ready) { try { await document.fonts.ready; } catch (e) {} }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = Wc; canvas.height = Hc;
+    const ctx = canvas.getContext('2d');
 
     drawSurface(ctx, theme);
 
@@ -1088,21 +1157,27 @@
     const kwStyle = typo.keywordStyle || 'underline';
     const words = buildWords(segs, kwStyle);
     const lc = layoutConfig(theme.layout);
-    const boxW = Math.max(360, (Wc - PAD * 2) * lc.w);
+    const pad = PAD * S;
+    const contentW = Wc - pad * 2;
+    const boxW = Math.max(360 * S, contentW * lc.w);
     const dxPx = lc.dx * Wc;
-    const boxX = PAD + dxPx + ((Wc - PAD * 2) - boxW) / 2;
+    const boxX = pad + dxPx + (contentW - boxW) / 2;
     const maxW = boxW;
-    const fit = fitQuote(ctx, theme, words, maxW, Hc - 560);
-    const blockTop = 170;
-    const blockBottom = Hc - 320;
-    const yStart = blockTop + lc.dy * Hc * 0.5 + Math.max(0, (blockBottom - blockTop - fit.blockH) / 2);
+    const availH = cfg.blockBottom - cfg.blockTop;
+    const fit = fitQuote(ctx, theme, words, maxW, availH, cfg.maxSize);
+    let widest = 0;
+    for (const line of fit.lines) if (line.width > widest) widest = line.width;
+    const centered = cfg.blockTop + Math.max(0, (availH - fit.blockH) / 2);
+    const minStart = fit.blockH <= availH ? cfg.blockTop * 0.7 : cfg.blockTop;
+    const maxStart = Math.max(minStart, cfg.blockBottom - fit.blockH);
+    const yStart = clamp(centered + lc.dy * Hc * 0.5, minStart, maxStart);
 
     if (lc.split) {
       ctx.save();
       ctx.strokeStyle = rgba(p.accent || p.keyword || '#d4af37', .34);
-      ctx.lineWidth = 2;
-      const sx = boxX - 18;
-      ctx.beginPath(); ctx.moveTo(sx, blockTop); ctx.lineTo(sx, blockBottom); ctx.stroke();
+      ctx.lineWidth = Math.max(1.5, 2 * S);
+      const sx = boxX - 18 * S;
+      ctx.beginPath(); ctx.moveTo(sx, cfg.blockTop); ctx.lineTo(sx, cfg.blockBottom); ctx.stroke();
       ctx.restore();
     }
 
@@ -1129,55 +1204,115 @@
 
     // Meta block (author + category)
     const ink = p.ink || '#f5f1e8', accent = p.accent || '#d4af37';
-    const metaY = Hc - 232;
+    const metaY = Hc - cfg.metaOffset;
+    const metaMaxW = contentW;
     ctx.save();
     ctx.fillStyle = rgba(p.keyword || accent, 0.55);
-    ctx.fillRect(PAD, metaY - 34, 64, 2);
+    ctx.fillRect(pad, metaY - 34 * S, 64 * S, Math.max(2, 2 * S));
     ctx.direction = isRtl ? 'rtl' : 'ltr';
     ctx.textBaseline = 'alphabetic';
     const metaAlign = isRtl || align === 'right' || align === 'center' ? 'center' : 'left';
-    const metaX = metaAlign === 'center' ? Wc / 2 : PAD;
+    const metaX = metaAlign === 'center' ? Wc / 2 : pad;
     ctx.textAlign = metaAlign;
-    ctx.font = fontString(600, 'normal', 30, fit.f.family);
+    let authorSize = Math.max(18, Math.round(30 * S));
+    ctx.font = fontString(metaWeight, 'normal', authorSize, fit.f.family);
+    while (authorSize > 14 && ctx.measureText(q.author || '').width > metaMaxW) {
+      authorSize -= 2;
+      ctx.font = fontString(metaWeight, 'normal', authorSize, fit.f.family);
+    }
     ctx.fillStyle = accent;
-    ctx.fillText(q.author || '', metaX, metaY + 8);
-    ctx.font = "500 20px 'Space Grotesk', sans-serif";
-    ctx.fillStyle = rgba(ink, 0.62);
+    ctx.fillText(q.author || '', metaX, metaY + 8 * S);
+    const catFont = sz => '500 ' + sz + "px 'Space Grotesk', sans-serif";
+    let catSize = Math.max(13, Math.round(20 * S));
     const catText = String(q.category || '').toUpperCase();
-    if (rtl) ctx.fillText(catText, metaX, metaY + 52);
+    ctx.font = catFont(catSize);
+    while (catSize > 11 && ctx.measureText(catText).width > metaMaxW) {
+      catSize -= 1;
+      ctx.font = catFont(catSize);
+    }
+    ctx.fillStyle = rgba(ink, 0.62);
+    if (rtl) ctx.fillText(catText, metaX, metaY + 52 * S);
     else {
       ctx.save();
       if (isRtl) { ctx.direction = 'rtl'; }
-      ctx.fillText(catText, metaX, metaY + 52);
+      ctx.fillText(catText, metaX, metaY + 52 * S);
       ctx.restore();
     }
     ctx.restore();
 
     // Footer
+    const footerY = Hc - cfg.footerOffset;
     ctx.save();
-    ctx.font = "600 16px 'Space Grotesk', sans-serif";
-    ctx.fillStyle = rgba(ink, 0.45);
     ctx.textAlign = 'left';
     ctx.direction = 'ltr';
-    ctx.fillText('QUOTE ME', PAD, Hc - 58);
-    ctx.textAlign = 'right';
+    const footFont = sz => '600 ' + sz + "px 'Space Grotesk', sans-serif";
+    let footSize = Math.max(11, Math.round(16 * S));
     const tag = String(theme.surfaceBand || '').toUpperCase() + ' / ' + String(theme.scene && theme.scene.name || '').toUpperCase();
+    ctx.font = footFont(footSize);
+    while (footSize > 10 && ctx.measureText('QUOTE ME').width + ctx.measureText(tag).width + 24 * S > contentW) {
+      footSize -= 1;
+      ctx.font = footFont(footSize);
+    }
+    ctx.fillStyle = rgba(ink, 0.45);
+    ctx.fillText('QUOTE ME', pad, footerY);
+    ctx.textAlign = 'right';
     ctx.fillStyle = rgba(ink, 0.34);
-    ctx.fillText(tag, Wc - PAD, Hc - 58);
+    ctx.fillText(tag, Wc - pad, footerY);
     ctx.restore();
 
     drawFrame(ctx, theme);
+
+    const rawText = String(q.text || '');
+    const segText = segs.map(s => s.t).join('');
+    const diaRe = /[\u064B-\u0652\u0670\u06D6-\u06ED]/g;
+    canvas._qmMeta = {
+      id: q.id,
+      ratio: ratioKey,
+      width: Wc,
+      height: Hc,
+      scale: S,
+      fontSize: fit.size,
+      lines: fit.lines.length,
+      blockH: fit.blockH,
+      widest,
+      maxW,
+      boxX,
+      boxRight: boxX + boxW,
+      yStart,
+      blockTop: cfg.blockTop,
+      blockBottom: cfg.blockBottom,
+      metaY,
+      footerY,
+      overflowW: widest > maxW + 1,
+      overflowH: yStart + fit.blockH > cfg.blockBottom + 1,
+      rtl,
+      metaWeight,
+      metaSize: authorSize,
+      catSize,
+      footSize,
+      diacriticsSrc: (rawText.match(diaRe) || []).length,
+      diacriticsRendered: (segText.match(diaRe) || []).length,
+      fontFamily: family,
+      renderedText: segText,
+      author: q.author || '',
+      category: q.category || ''
+    };
     return canvas;
   }
 
-  async function exportCard(q) {
-    const canvas = await renderCard(q);
+  async function exportCard(q, ratio) {
+    const ratioKey = normalizeExportRatio(ratio);
+    const canvas = await renderCard(q, ratioKey);
     const link = document.createElement('a');
-    link.download = 'quote-' + q.id + '.png';
+    link.download = 'quote-' + q.id + '-' + ratioKey.replace(':', 'x') + '.png';
     link.href = canvas.toDataURL('image/png');
     link.click();
+    return canvas;
   }
 
+  window.EXPORT_RATIOS = EXPORT_RATIOS;
+  window.DEFAULT_EXPORT_RATIO = DEFAULT_EXPORT_RATIO;
+  window.normalizeExportRatio = normalizeExportRatio;
   window.__renderCard = renderCard;
   window.exportCard = exportCard;
 })();

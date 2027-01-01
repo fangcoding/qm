@@ -592,6 +592,59 @@ for (const layout of uniq((q) => q.theme.layout)) {
   if (!LAYOUT_SPECIALS.includes(layout) && !LAYOUT_PREFIXES.some((p) => layout.startsWith(p))) fail('export', `export.js layout ${layout} not covered`);
 }
 
+// ---------- 10b. v9.3 multi-ratio export coverage ----------
+const EXPECTED_RATIOS = {
+  '4:5': { w: 1080, h: 1350 },
+  '9:16': { w: 1080, h: 1920 },
+  '1:1': { w: 1080, h: 1080 }
+};
+const exportRatios = evalLiteral(exportSrc, 'EXPORT_RATIOS');
+if (!exportRatios) fail('export', 'export.js EXPORT_RATIOS missing');
+else {
+  const ratioKeys = Object.keys(exportRatios);
+  const wantKeys = Object.keys(EXPECTED_RATIOS);
+  if (ratioKeys.length !== wantKeys.length || wantKeys.some((k) => !ratioKeys.includes(k))) {
+    fail('export', `EXPORT_RATIOS expected ${wantKeys.join('/')}, got ${ratioKeys.join('/') || 'none'}`);
+  }
+  for (const [k, dim] of Object.entries(EXPECTED_RATIOS)) {
+    const r = exportRatios[k];
+    if (!r) continue;
+    if (r.w !== dim.w || r.h !== dim.h) fail('export', `EXPORT_RATIOS ${k} expected ${dim.w}x${dim.h}, got ${r.w}x${r.h}`);
+    for (const field of ['blockTop', 'blockBottom', 'maxSize', 'metaOffset', 'footerOffset']) {
+      if (!(Number(r[field]) > 0)) fail('export', `EXPORT_RATIOS ${k} missing positive ${field}`);
+    }
+    if (!(r.blockBottom > r.blockTop)) fail('export', `EXPORT_RATIOS ${k} block bounds inverted`);
+    if (!(Number(r.blockBottom) < dim.h - Number(r.metaOffset))) fail('export', `EXPORT_RATIOS ${k} quote block overlaps meta zone`);
+    if (!(Number(r.metaOffset) > Number(r.footerOffset))) fail('export', `EXPORT_RATIOS ${k} meta/footer offsets collide`);
+  }
+}
+if (!/const DEFAULT_EXPORT_RATIO = '4:5'/.test(exportSrc)) fail('export', 'export.js DEFAULT_EXPORT_RATIO must be 4:5');
+if (!/function normalizeExportRatio\s*\(/.test(exportSrc)) fail('export', 'export.js normalizeExportRatio missing');
+if (!/function exportScale\s*\(/.test(exportSrc)) fail('export', 'export.js exportScale missing');
+if (!/window\.EXPORT_RATIOS\s*=\s*EXPORT_RATIOS/.test(exportSrc)) fail('export', 'export.js does not expose window.EXPORT_RATIOS');
+if (!/window\.DEFAULT_EXPORT_RATIO\s*=\s*DEFAULT_EXPORT_RATIO/.test(exportSrc)) fail('export', 'export.js does not expose window.DEFAULT_EXPORT_RATIO');
+for (const token of ['renderCard(q, ratio)', 'exportCard(q, ratio)', 'canvas._qmMeta', 'fontSize', 'overflowW', 'overflowH', 'drawBandTexture', 'drawFrame', 'fitQuote']) {
+  if (!exportSrc.includes(token)) fail('export', `export.js multi-ratio token missing: ${token}`);
+}
+if (!/function wrapLines[\s\S]{0,220}ctx\.font\s*=\s*f\.base;\s*const spaceW\s*=\s*ctx\.measureText\(' '\)/.test(exportSrc)) {
+  fail('export', 'wrapLines must set ctx.font before measuring word spaces');
+}
+if (!/const W = 1080, H = 1350, PAD = 96, FRAME_GAP = 42;/.test(exportSrc)) fail('export', 'base canvas constants changed');
+if (!/localStorage\.getItem\(EXPORT_RATIO_KEY\)/.test(appSrc) || !/localStorage\.setItem\(EXPORT_RATIO_KEY,\s*exportRatio\)/.test(appSrc)) {
+  fail('app', 'app.js qm_export_ratio_v1 persistence missing');
+}
+if (!appSrc.includes("EXPORT_RATIO_KEY = 'qm_export_ratio_v1'")) fail('app', 'app.js EXPORT_RATIO_KEY must be qm_export_ratio_v1');
+if (!appSrc.includes('window.exportCard(current, exportRatio)')) fail('app', 'app.js export trigger must pass selected ratio');
+if (!appSrc.includes('exportRatio,') || !appSrc.includes('exportDims:')) fail('app', 'app.js __qmState must expose exportRatio/exportDims');
+if (!/\.ratio-btn\.active\s*\{/.test(stylesSrc)) fail('css-guard', 'ratio selector active style missing');
+if (!/\.ratio-options\s*\{[^}]*grid-template-columns:\s*repeat\(3/.test(stylesSrc)) fail('css-guard', 'ratio selector must be a 3-column grid');
+for (const rk of Object.keys(EXPECTED_RATIOS)) {
+  if (!new RegExp(`class="ratio-btn[^"]*"[^>]*data-ratio="${rk}"`).test(htmlSrc)) {
+    fail('export', `index.html ratio button ${rk} missing`);
+  }
+}
+if (!htmlSrc.includes('id="quick-ratio-dims"')) fail('export', 'index.html ratio dimension readout missing');
+
 // ---------- 11. Cache-version consistency ----------
 const versions = Array.from(htmlSrc.matchAll(/(?:src|href)="(?:styles\.css|quotes\.js|effects\.js|audio\.js|export\.js|app\.js)\?v=([^"]+)"/g)).map((m) => m[1]);
 if (versions.length !== 6) fail('cache', `expected 6 versioned asset links in index.html, got ${versions.length}`);
@@ -623,6 +676,12 @@ const report = {
   minContrast: Object.fromEntries(Object.entries(minContrast).map(([k, v]) => [k, Number(v.toFixed(2))])),
   loadedFonts: loadedFonts.size,
   arWithDiacritics,
+  exportRatios: Object.keys(EXPECTED_RATIOS).map((k) => ({
+    ratio: k,
+    width: EXPECTED_RATIOS[k].w,
+    height: EXPECTED_RATIOS[k].h,
+    default: k === '4:5'
+  })),
   assetVersion: versions[0] || null,
   failures,
   advisories
@@ -636,6 +695,7 @@ if (process.argv.includes('--json')) {
   console.log(`Coverage: scenes ${report.coverage.scenes}, keyword styles ${report.coverage.keywordStyles}, audio profiles ${report.coverage.audioProfiles}, fonts ${report.coverage.fonts}, layouts ${report.coverage.layouts}, frames ${report.coverage.frames}, surface modes ${report.coverage.surfaceModes}, cursors ${report.coverage.cursors}, secondaries ${report.coverage.secondaries}, enters ${report.coverage.enters}, exits ${report.coverage.exits}, easings ${report.coverage.easings}`);
   console.log(`Fonts loaded ${report.loadedFonts} families | Arabic diacritics preserved in ${report.arWithDiacritics} quotes`);
   console.log(`Min contrast: ink/bg ${report.minContrast.inkBg}, ink/surface ${report.minContrast.inkSurface}, keyword/bg ${report.minContrast.kwBg}, accent/bg ${report.minContrast.accentBg}`);
+  console.log(`Export ratios: ${report.exportRatios.map((r) => `${r.ratio} ${r.width}x${r.height}${r.default ? ' (default)' : ''}`).join(' | ')}`);
   console.log(`Asset version: ?v=${report.assetVersion}`);
   if (advisories.length) {
     console.log(`Advisories (${advisories.length}):`);

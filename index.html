@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Alexandria:wght@600;700&family=Almarai:wght@700&family=Amiri:wght@400;700&family=Anton&family=Aref+Ruqaa:wght@400;700&family=Aref+Ruqaa+Ink:wght@700&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Cairo:wght@400;500;600;700&family=Changa:wght@500;700&family=Cinzel:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Crimson+Pro:wght@600;700&family=DM+Serif+Display:ital,wght@0,400;1,400&family=El+Messiri:wght@400;500;600;700&family=Fraunces:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Harmattan:wght@600;700&family=IBM+Plex+Mono:wght@400;500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Italiana&family=Kufam:wght@600;700&family=Lalezar&family=Lateef:wght@600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400;1,700&family=Lora:wght@500;700&family=Mada:wght@500;700&family=Marcellus&family=Markazi+Text:wght@400;500;600;700&family=Marhey:wght@600;700&family=Noto+Kufi+Arabic:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@600;700&family=Noto+Sans+Arabic:wght@500;700&family=Orbitron:wght@600;700;800&family=Oswald:wght@500;700&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Prata&family=Rakkas&family=Readex+Pro:wght@500;700&family=Reem+Kufi:wght@400;500;600;700&family=Scheherazade+New:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=Spectral:wght@500;700&family=Syne:wght@400;600;700;800&family=Tajawal:wght@400;500;700&family=Unbounded:wght@500;700&family=Yeseva+One&display=swap" rel="stylesheet" />
-<link rel="stylesheet" href="styles.css?v=9.2" />
+<link rel="stylesheet" href="styles.css?v=9.3" />
 </head>
 <body>
   <div class="surface-frame" aria-hidden="true"></div>
@@ -22,10 +22,16 @@
         <span class="brand-mark">◈</span>
         <span class="brand-name">Quote Me</span>
       </div>
-      <div class="filters" role="group" aria-label="Language filter">
-        <button class="filter-btn active" data-filter="all" type="button">ALL</button>
-        <button class="filter-btn" data-filter="ar" type="button">AR</button>
-        <button class="filter-btn" data-filter="en" type="button">EN</button>
+      <div class="hud-tools">
+        <div class="filters" role="group" aria-label="Quote filters">
+          <button class="filter-btn active" data-filter="all" type="button">ALL</button>
+          <button class="filter-btn" data-filter="ar" type="button">AR</button>
+          <button class="filter-btn" data-filter="en" type="button">EN</button>
+          <button class="filter-btn" data-filter="saved" type="button">SAVED</button>
+        </div>
+        <button id="quick-btn" class="quick-btn" type="button" aria-label="Quick controls and keyboard shortcuts" aria-expanded="false" aria-controls="quick-panel" title="Quick controls (?)">
+          <span aria-hidden="true">?</span>
+        </button>
       </div>
     </header>
 
@@ -42,21 +48,94 @@
       <button id="copy-btn" class="icon-btn" type="button" aria-label="Copy quote">
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
       </button>
-      <button id="export-btn" class="icon-btn" type="button" aria-label="Save card">📥</button>
+      <button id="save-btn" class="icon-btn" type="button" aria-label="Save quote" aria-pressed="false" title="Save quote">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+      </button>
+      <button id="export-btn" class="icon-btn" type="button" aria-label="Export 4:5 card (1080×1350 PNG)" title="Export 4:5 card (1080×1350 PNG)">📥</button>
       <button id="reroll-btn" class="reroll-btn" type="button" aria-label="Reroll quote">
         <span class="reroll-glyph">⟳</span>
         <span class="reroll-label">Reroll</span>
       </button>
-      <span class="hint">Space · Swipe · Tap</span>
+      <span class="hint">Space · S · ? · Swipe · Tap</span>
     </footer>
   </main>
 
+  <div id="quick-layer" class="quick-layer" hidden>
+    <div id="quick-scrim" class="quick-scrim" aria-hidden="true"></div>
+    <section id="quick-panel" class="quick-panel" role="dialog" aria-modal="false" aria-labelledby="quick-title" aria-describedby="quick-note" tabindex="-1">
+      <header class="quick-head">
+        <div>
+          <p class="quick-eyebrow">Quote Me</p>
+          <h2 id="quick-title" class="quick-title">Quick controls</h2>
+        </div>
+        <button id="quick-close" class="quick-close" type="button" aria-label="Close quick controls">×</button>
+      </header>
+
+      <div class="quick-status" role="status" aria-live="polite" aria-label="Current state">
+        <div class="qs-item"><span class="qs-label">Filter</span><span class="qs-value" id="quick-filter">ALL</span></div>
+        <div class="qs-item"><span class="qs-label">Bookmark</span><span class="qs-value" id="quick-bookmark">Not saved</span></div>
+        <div class="qs-item"><span class="qs-label">Audio</span><span class="qs-value" id="quick-audio">On</span></div>
+        <div class="qs-item"><span class="qs-label">Motion</span><span class="qs-value" id="quick-motion">Full</span></div>
+      </div>
+
+      <div class="quick-ratio" role="group" aria-label="Export aspect ratio">
+        <div class="quick-ratio-head">
+          <span class="qr-title">Export ratio</span>
+          <span class="qr-dims" id="quick-ratio-dims" aria-live="polite">1080×1350 · Post</span>
+        </div>
+        <div class="ratio-options">
+          <button class="ratio-btn active" type="button" data-ratio="4:5" aria-pressed="true" title="Post 1080×1350">
+            <span class="rb-ratio">4:5</span>
+            <span class="rb-name">Post</span>
+          </button>
+          <button class="ratio-btn" type="button" data-ratio="9:16" aria-pressed="false" title="Story 1080×1920">
+            <span class="rb-ratio">9:16</span>
+            <span class="rb-name">Story</span>
+          </button>
+          <button class="ratio-btn" type="button" data-ratio="1:1" aria-pressed="false" title="Square 1080×1080">
+            <span class="rb-ratio">1:1</span>
+            <span class="rb-name">Square</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="quick-actions" role="group" aria-label="Quick toggles">
+        <button id="quick-mute" class="quick-action" type="button" aria-pressed="false" aria-label="Mute audio">
+          <span class="qa-icon" id="quick-mute-icon" aria-hidden="true">🔊</span>
+          <span class="qa-label" id="quick-mute-label">Audio on</span>
+          <kbd class="qa-key">M</kbd>
+        </button>
+        <button id="quick-save" class="quick-action" type="button" aria-pressed="false" aria-label="Bookmark quote">
+          <span class="qa-icon" id="quick-save-icon" aria-hidden="true">☆</span>
+          <span class="qa-label" id="quick-save-label">Bookmark</span>
+          <kbd class="qa-key">F</kbd>
+        </button>
+        <button id="quick-export" class="quick-action" type="button" aria-label="Export card as PNG">
+          <span class="qa-icon" aria-hidden="true">📥</span>
+          <span class="qa-label" id="quick-export-label">Export 4:5</span>
+          <kbd class="qa-key">S</kbd>
+        </button>
+      </div>
+
+      <div class="quick-shortcuts" role="group" aria-label="Keyboard shortcuts">
+        <div class="quick-row"><span>Reroll quote</span><span class="quick-keys"><kbd>Space</kbd></span></div>
+        <div class="quick-row"><span>Mute audio</span><span class="quick-keys"><kbd>M</kbd></span></div>
+        <div class="quick-row"><span>Export card (selected ratio)</span><span class="quick-keys"><kbd>S</kbd></span></div>
+        <div class="quick-row"><span>Bookmark quote</span><span class="quick-keys"><kbd>F</kbd></span></div>
+        <div class="quick-row"><span>Toggle this panel</span><span class="quick-keys"><kbd>?</kbd></span></div>
+        <div class="quick-row"><span>Close this panel</span><span class="quick-keys"><kbd>Esc</kbd></span></div>
+      </div>
+
+      <p id="quick-note" class="quick-note">Shortcuts ignore typing fields and modifier combos.</p>
+    </section>
+  </div>
+
   <div id="toast" class="toast" role="status" aria-live="assertive"></div>
 
-  <script src="quotes.js?v=9.2"></script>
-  <script src="effects.js?v=9.2"></script>
-  <script src="audio.js?v=9.2"></script>
-  <script src="export.js?v=9.2"></script>
-  <script src="app.js?v=9.2"></script>
+  <script src="quotes.js?v=9.3"></script>
+  <script src="effects.js?v=9.3"></script>
+  <script src="audio.js?v=9.3"></script>
+  <script src="export.js?v=9.3"></script>
+  <script src="app.js?v=9.3"></script>
 </body>
 </html>
