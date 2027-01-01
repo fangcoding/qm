@@ -12,25 +12,63 @@
     arPlexArabic: "'IBM Plex Sans Arabic', sans-serif",
     arArefRuqaa: "'Aref Ruqaa', serif",
     arLalezar: "'Lalezar', cursive",
-    enCinzel: "'Cinzel', serif",
+    arAlmarai: "'Almarai', sans-serif",
+    arChanga: "'Changa', sans-serif",
+    arHarmattan: "'Harmattan', sans-serif",
+    arLateef: "'Lateef', serif",
+    arMada: "'Mada', sans-serif",
+    arMarhey: "'Marhey', cursive",
+    arNotoNaskh: "'Noto Naskh Arabic', serif",
+    arNotoSans: "'Noto Sans Arabic', sans-serif",
+    arRakkas: "'Rakkas', cursive",
+    arScheherazade: "'Scheherazade New', serif",
+    arKufam: "'Kufam', sans-serif",
+    arAlexandria: "'Alexandria', sans-serif",
+    arReadex: "'Readex Pro', sans-serif",
+    arArefInk: "'Aref Ruqaa Ink', serif",
     enPlayfair: "'Playfair Display', serif",
+    enCinzel: "'Cinzel', serif",
     enSpace: "'Space Grotesk', sans-serif",
     enFraunces: "'Fraunces', serif",
     enDMSerif: "'DM Serif Display', serif",
-    enLibreBaskerville: "'Libre Baskerville', serif",
+    enLibre: "'Libre Baskerville', serif",
     enBebas: "'Bebas Neue', sans-serif",
     enCormorant: "'Cormorant Garamond', serif",
     enPlexMono: "'IBM Plex Mono', monospace",
     enSyne: "'Syne', sans-serif",
-    enArchivoBlack: "'Archivo Black', sans-serif",
-    enBodoni: "'Bodoni Moda', serif"
+    enArchivo: "'Archivo Black', sans-serif",
+    enBodoni: "'Bodoni Moda', serif",
+    enSpectral: "'Spectral', serif",
+    enLora: "'Lora', serif",
+    enCrimson: "'Crimson Pro', serif",
+    enOrbitron: "'Orbitron', sans-serif",
+    enOswald: "'Oswald', sans-serif",
+    enAnton: "'Anton', sans-serif",
+    enAbril: "'Abril Fatface', serif",
+    enItaliana: "'Italiana', serif",
+    enMarcellus: "'Marcellus', serif",
+    enPrata: "'Prata', serif",
+    enYeseva: "'Yeseva One', serif",
+    enUnbounded: "'Unbounded', sans-serif"
   };
   window.FONT_MAP = FONT_MAP;
 
   const BAND_TIERS = {
-    dark: ['dark-void', 'midnight-indigo', 'ember-charcoal', 'bruised-plum', 'oxblood', 'forest-ink'],
-    mid: ['cold-slate', 'industrial-concrete', 'muted-sage', 'sea-glass', 'ochre-clay'],
-    light: ['warm-parchment', 'archival-bone', 'newsprint', 'blush-paper', 'sky-wash']
+    dark: [
+      'void-eclipse', 'indigo-web', 'charcoal-ticket', 'plum-starfield', 'oxblood-fault', 'forest-smoke',
+      'indigo-skyline', 'void-waveform', 'oxblood-prism', 'plum-orbit', 'charcoal-embers', 'void-orbit',
+      'plum-bokeh', 'forest-nebula', 'oxblood-moire', 'charcoal-sunburst', 'forest-glass', 'indigo-spark'
+    ],
+    mid: [
+      'slate-tide', 'concrete-grid', 'sage-topo', 'seaglass-roots', 'ochre-halftone', 'seaglass-compass',
+      'concrete-weave', 'slate-arcs', 'concrete-hatch', 'ochre-ledger', 'ochre-burst', 'seaglass-rain',
+      'sage-sprout', 'slate-bars', 'sage-shafts'
+    ],
+    light: [
+      'parchment-ember', 'sky-ripple', 'newsprint-blocks', 'bone-circuit', 'blush-ripples', 'parchment-ink',
+      'bone-fibers', 'newsprint-matrix', 'bone-geometry', 'sky-aurora', 'newsprint-mesh', 'blush-shutter',
+      'sky-ribbon', 'parchment-pixels', 'blush-dust'
+    ]
   };
   function tierOfBand(band) {
     for (const tier of Object.keys(BAND_TIERS)) {
@@ -56,6 +94,13 @@
     en: 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
   };
   const LETTER_RE = /\p{L}/u;
+
+  const CHAR_ANIMS = new Set(['decipher', 'typewriter-pulse', 'typewriter-glow', 'decipher-echo']);
+  const DECIPHER_ANIMS = new Set(['decipher', 'decipher-echo']);
+  const TYPEWRITER_ANIMS = new Set(['typewriter-pulse', 'typewriter-glow']);
+  function isCharAnim(anim) { return CHAR_ANIMS.has(anim); }
+  function isDecipherAnim(anim) { return DECIPHER_ANIMS.has(anim); }
+  function isTypewriterAnim(anim) { return TYPEWRITER_ANIMS.has(anim); }
 
   let filter = 'all'; // all | ar | en
   let current = null;
@@ -277,6 +322,8 @@
     setVar('--quote-tracking', typo.tracking || '0.01em');
     setVar('--quote-leading', typo.lineHeight || 1.35);
     setVar('--quote-align', typo.align || 'center');
+    setVar('--keyword-weight', typo.keywordWeight || 700);
+    setVar('--caps-weight', typo.capsWeight || 800);
 
     setVar('--enter-ms', (Number(motion.enterMs) || 800) + 'ms');
     setVar('--stagger-ms', (Number(motion.staggerMs) || 50) + 'ms');
@@ -303,6 +350,7 @@
     stage.dataset.cursorMode = interaction.cursorMode || 'magnetic-rift';
     stage.dataset.secondary = interaction.secondaryAction || 'none';
     stage.dataset.align = typo.align || 'center';
+    stage.dataset.easing = motion.easing || 'cubic-bezier(.2,.8,.2,1)';
   }
 
   // ---------- Render ----------
@@ -344,7 +392,7 @@
     quoteText.removeAttribute('style');
     clearExitClasses(quoteText);
 
-    if (anim === 'typewriter-pulse' || anim === 'decipher') {
+    if (isCharAnim(anim)) {
       quoteText.innerHTML = wrapCharsInHtml(q.text, lang);
     } else {
       quoteText.innerHTML = q.text;
@@ -374,11 +422,11 @@
 
     if (window.AudioEngine) later(() => window.AudioEngine.playReveal(), 350);
 
-    if (anim === 'decipher') {
+    if (isDecipherAnim(anim)) {
       runDecipher(q, lang, pool);
       return;
     }
-    if (anim === 'typewriter-pulse') {
+    if (isTypewriterAnim(anim)) {
       runTypewriter(q, lang, pool);
       return;
     }
@@ -446,6 +494,7 @@
     const tick = () => {
       if (i < spans.length) {
         spans[i].style.opacity = '1';
+        spans[i].style.filter = 'none';
         i++;
       }
       if (i >= spans.length) {
@@ -606,13 +655,18 @@
       intervals: activeIntervals.size,
       surfaceBand: t.surfaceBand,
       surfaceMode: t.surfaceMode,
+      tier: root.dataset.tier,
       frame: t.frame,
       layout: t.layout,
       keywordStyle: t.typography && t.typography.keywordStyle,
+      keywordWeight: t.typography && t.typography.keywordWeight,
+      capsWeight: t.typography && t.typography.capsWeight,
       scene: t.scene && t.scene.name,
       enter: t.motion && t.motion.enter,
       exit: t.motion && t.motion.exit,
+      easing: t.motion && t.motion.easing,
       cursorMode: t.interaction && t.interaction.cursorMode,
+      secondaryAction: t.interaction && t.interaction.secondaryAction,
       audioProfile: t.audio && t.audio.profile
     };
   };

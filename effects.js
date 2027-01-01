@@ -1,4 +1,4 @@
-// Canvas compositor: 48 distinct procedural scenes + 16 pointer modes.
+// Canvas compositor: 48 distinct procedural scenes + 48 pointer modes.
 (function () {
   const canvas = document.getElementById('bg-canvas');
   const ctx = canvas.getContext('2d');
@@ -8,7 +8,15 @@
     'magnetic-rift', 'prism-shift', 'ember-wake', 'ink-repel',
     'spotlight-carve', 'parallax-tilt', 'orbit-pull', 'ripple-touch',
     'lens-focus', 'shear-warp', 'comet-tail', 'grid-snap',
-    'ink-bloom', 'echo-rings', 'crosshair', 'vortex-spin'
+    'ink-bloom', 'echo-rings', 'crosshair', 'vortex-spin',
+    'star-trail', 'thorns', 'ink-quill', 'ripple-grid',
+    'petal-bloom', 'halo-ring', 'compass-needle', 'wave-pulse',
+    'brush-arc', 'prism-beam', 'shadow-echo', 'diamond-frame',
+    'node-link', 'twin-orbit', 'feather-fan', 'spark-fan',
+    'clock-hands', 'pixel-cursor', 'lissajous', 'beam-cross',
+    'cascade-dots', 'spiral-dust', 'static-burst', 'ember-fan',
+    'bar-meter', 'crescent-sheen', 'radar-sweep', 'fold-ribbon',
+    'lens-prism', 'constellation-pin', 'hex-cell', 'drip-trail'
   ];
 
   let raf = null;
@@ -597,65 +605,81 @@
   }
 
   // ---------- 25 debt-ledger ----------
-  // A ruled account book with a ratcheting balance scale: the borrowed-comfort
-  // pan is light, the deferred-debt pan sinks a notch at a time as weights
-  // stack and tally marks accrue.
-  function initDebt() { S = { t: 0 }; }
+  // A ruled account book with a continuously swinging balance scale: the
+  // borrowed-comfort pan rides light while the deferred-debt pan settles under
+  // smoothly crossfading weights, ratchet ticks, tally marks and a due stamp.
+  // Every motion envelope is anchored to t with a seed — no modulo wraps.
+  function initDebt() { S = { phase: 0.42, loadPhase: 1.18 }; }
   function drawDebt(t) {
     const w = innerWidth, h = innerHeight, p = pal(), s = spd(); clear(w, h);
-    // Ledger ruling and margin rules.
+    const tt = t * 0.001;
+    const smooth = (v) => { const x = clamp(v, 0, 1); return x * x * (3 - 2 * x); };
+    // Ledger ruling and margin rules (static grid, no wrapped offset).
     const rowH = clamp(48 - params.density * 0.2, 32, 44) * sc();
-    for (let y = (h % rowH) * 0.5; y < h; y += rowH) line(0, y, w, y, rgba(p.ink, 0.06), 1);
+    const rowBase = h - Math.floor(h / rowH) * rowH;
+    for (let y = rowBase * 0.5; y < h; y += rowH) line(0, y, w, y, rgba(p.ink, 0.06), 1);
     line(w * 0.11, 0, w * 0.11, h, rgba(p.accent, 0.2), 1.1);
     line(w * 0.89, 0, w * 0.89, h, rgba(p.accent, 0.2), 1.1);
 
+    // Continuous, t-anchored envelopes: pendulum beam + slow load tide.
+    const wBeam = TAU * (0.085 + 0.03 * s);
+    const wLoad = wBeam * 0.5;
+    const beamPhase = tt * wBeam + S.phase;
+    const load = smooth(0.5 - 0.5 * Math.cos(tt * wLoad + S.loadPhase));
+    const tilt = 0.09 + 0.26 * (0.5 - 0.5 * Math.cos(beamPhase));
+
     // Ticking balance: borrowed comfort (left, light) vs deferred debt (right, heavy).
     const cx = w * 0.5, pivotY = Math.max(74, h * 0.17), half = Math.min(152, w * 0.16) * sc();
-    const beat = (t * 0.001 * (0.55 + s * 0.4)) % 1;
-    const notch = Math.floor(beat * 12) / 12;
-    const easeStep = Math.pow(notch, 1.5);
-    const tilt = 0.08 + easeStep * 0.36;
     const rx = cx + Math.cos(tilt) * half, ry = pivotY + Math.sin(tilt) * half;
     const lx = cx - Math.cos(tilt) * half, ly = pivotY - Math.sin(tilt) * half;
-    // Post, pivot and ratchet ticks that fill as the debt cycle advances.
+    // Post, pivot and ratchet ticks that ease on as the load tide rises.
     const postH = 74 * sc();
     line(cx, pivotY, cx, pivotY + postH, rgba(p.ink, 0.22), 1.6);
     poly([[cx, pivotY], [cx - 16 * sc(), pivotY + 26 * sc()], [cx + 16 * sc(), pivotY + 26 * sc()]], rgba(p.accent, 0.3));
     line(cx - half * 0.72, pivotY + postH, cx + half * 0.72, pivotY + postH, rgba(p.ink, 0.16), 1.4);
-    const ticks = 12, filled = Math.floor(beat * ticks);
+    const ticks = 12;
     for (let i = 0; i < ticks; i++) {
       const a = Math.PI * 0.18 + (i / (ticks - 1)) * Math.PI * 0.64;
       const r1 = 26 * sc(), r2 = 34 * sc();
-      line(cx + Math.cos(a) * r1, pivotY + Math.sin(a) * r1, cx + Math.cos(a) * r2, pivotY + Math.sin(a) * r2, rgba(i <= filled ? p.accent : p.ink, i <= filled ? 0.68 : 0.16), 1.4);
+      const x1 = cx + Math.cos(a) * r1, y1 = pivotY + Math.sin(a) * r1;
+      const x2 = cx + Math.cos(a) * r2, y2 = pivotY + Math.sin(a) * r2;
+      line(x1, y1, x2, y2, rgba(p.ink, 0.16), 1.4);
+      const lit = smooth((load * (ticks - 0.5) - i) / 0.9);
+      if (lit > 0.001) line(x1, y1, x2, y2, rgba(p.accent, 0.68 * lit), 1.4 + 0.5 * lit);
     }
     line(lx, ly, rx, ry, rgba(p.ink, 0.52), 2.4 * sc());
     circle(cx, pivotY, 5 * sc(), rgba(p.ink, 0.62));
     // Pans hang from the beam ends; the heavy right pan carries stacked weights.
     const drop = 54 * sc();
-    const drawPan = (px, py, col, weight) => {
+    const drawPan = (px, py, col, weights) => {
       line(px - 26 * sc(), py, px, py + drop, rgba(p.ink, 0.3), 1);
       line(px + 26 * sc(), py, px, py + drop, rgba(p.ink, 0.3), 1);
       ctx.beginPath(); ctx.moveTo(px - 36 * sc(), py + drop); ctx.quadraticCurveTo(px, py + drop + 30 * sc(), px + 36 * sc(), py + drop); ctx.closePath();
       ctx.fillStyle = rgba(col, 0.2); ctx.fill();
       ctx.strokeStyle = rgba(col, 0.62); ctx.lineWidth = 1.4; ctx.stroke();
-      for (let i = 0; i < weight; i++) {
+      for (let i = 0; i < weights.length; i++) {
+        const wa = weights[i];
+        if (wa <= 0.001) continue;
         const bw = 22 * sc(), bh = 8 * sc();
-        ctx.fillStyle = rgba(col, 0.48);
+        ctx.fillStyle = rgba(col, 0.48 * wa);
         ctx.fillRect(px - bw / 2 + (i % 2 ? 3 : -2) * sc(), py + drop - 10 * sc() - i * (bh + 2 * sc()), bw, bh);
       }
     };
-    drawPan(lx, ly, p.keyword, 0);
-    drawPan(rx, ry, p.accent, 1 + Math.round(easeStep * 4));
-    // Tally slips accruing on the lower-right ledger.
+    drawPan(lx, ly, p.keyword, []);
+    const stack = [];
+    for (let i = 0; i < 5; i++) stack.push(smooth((load * 5.4 - i) / 1.15));
+    drawPan(rx, ry, p.accent, stack);
+    // Tally slips accrue on the lower-right ledger, crossfaded by load.
     const tallyX = w * 0.64, tallyY = h * 0.86, strokeH = 20 * sc();
-    const groups = 3 + Math.floor((t * 0.0006) % 4);
-    for (let g = 0; g < groups; g++) {
+    for (let g = 0; g < 5; g++) {
+      const ga = 0.22 + 0.78 * smooth((load * 5.2 - g) / 1.1);
       const gx = tallyX + g * 30 * sc();
-      for (let k = 0; k < 4; k++) line(gx + k * 5 * sc(), tallyY, gx + k * 5 * sc(), tallyY - strokeH, rgba(p.keyword, 0.44), 1.6);
-      line(gx - 2 * sc(), tallyY - strokeH + 4 * sc(), gx + 17 * sc(), tallyY - 4 * sc(), rgba(p.accent, 0.58), 1.6);
+      for (let k = 0; k < 4; k++) line(gx + k * 5 * sc(), tallyY, gx + k * 5 * sc(), tallyY - strokeH, rgba(p.keyword, 0.44 * ga), 1.6);
+      line(gx - 2 * sc(), tallyY - strokeH + 4 * sc(), gx + 17 * sc(), tallyY - 4 * sc(), rgba(p.accent, 0.58 * ga), 1.6);
     }
-    // Due stamp ticking in the lower-left ledger margin.
-    const sx = w * 0.2, sy = h * 0.86, pulse = 0.45 + 0.4 * Math.abs(Math.sin(beat * Math.PI));
+    // Due stamp breathes on a smooth cosine envelope (never blinks or jumps).
+    const sx = w * 0.2, sy = h * 0.86;
+    const pulse = 0.42 + 0.34 * (0.5 + 0.5 * Math.cos(tt * wLoad * 1.7 + S.phase));
     circle(sx, sy - 10 * sc(), 13 * sc(), null, rgba(p.accent, pulse), 1.8);
     line(sx, sy - 10 * sc(), sx, sy - 18 * sc(), rgba(p.accent, pulse), 1.6);
     line(sx, sy - 10 * sc(), sx + 6 * sc(), sy - 7 * sc(), rgba(p.accent, pulse), 1.6);
@@ -1351,6 +1375,224 @@
         ctx.strokeStyle = rgba(arm % 2 ? a : soft, 0.26 * k); ctx.lineWidth = 1.4; ctx.stroke();
       }
       glow(px, py, 46 * k, a, 0.18 * k);
+    } else if (cursorMode === 'star-trail') {
+      glow(px, py, 70 * k, a, 0.13 * k);
+      for (let i = 0; i < 7; i++) {
+        const ang = t * 0.0014 + i * 0.9, dist = i * 11 * k;
+        circle(px + Math.cos(ang) * dist, py + Math.sin(ang) * dist, (2.6 - i * 0.28) * k, rgba(i % 2 ? a : soft, (1 - i / 8) * 0.5 * k));
+      }
+    } else if (cursorMode === 'thorns') {
+      for (let i = 0; i < 12; i++) {
+        const ang = (i / 12) * TAU + Math.sin(t * 0.001 + i) * 0.12, r = (18 + (i % 3) * 13) * k;
+        line(px + Math.cos(ang) * r, py + Math.sin(ang) * r, px + Math.cos(ang) * (r + 16) * k, py + Math.sin(ang) * (r + 16) * k, rgba(i % 2 ? a : soft, 0.34 * k), 1.2);
+      }
+      circle(px, py, 12 * k, rgba(a, 0.18 * k));
+    } else if (cursorMode === 'ink-quill') {
+      const nx = px, ny = py, ang = -0.62 + Math.sin(t * 0.001) * 0.1;
+      line(nx, ny, nx + Math.cos(ang) * 86 * k, ny + Math.sin(ang) * 86 * k, rgba(a, 0.5 * k), 2);
+      for (let i = 0; i < 5; i++) {
+        const rr = (20 + i * 9) * k;
+        circle(nx + Math.cos(ang) * rr, ny + Math.sin(ang) * rr, 2.2 * k, rgba(soft, (1 - i / 6) * 0.42 * k));
+      }
+      glow(px, py, 54 * k, a, 0.14 * k);
+    } else if (cursorMode === 'ripple-grid') {
+      const gap = 36 * k, ox = Math.round(px / gap) * gap, oy = Math.round(py / gap) * gap;
+      for (let i = -2; i <= 2; i++) {
+        for (let j = -2; j <= 2; j++) {
+          const d = Math.hypot(i, j);
+          const rr = Math.max(0, 1 - Math.abs(d - ((t * 0.0012) % 2)));
+          if (rr > 0.05) circle(ox + i * gap, oy + j * gap, 2.4 * k, rgba(a, rr * 0.55 * k));
+        }
+      }
+    } else if (cursorMode === 'petal-bloom') {
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * TAU + t * 0.0004, rx = (22 + 6 * Math.sin(t * 0.001 + i)) * k;
+        ctx.beginPath();
+        ctx.ellipse(px + Math.cos(ang) * rx, py + Math.sin(ang) * rx, 12 * k, 5 * k, ang, 0, TAU);
+        ctx.fillStyle = rgba(i % 2 ? a : soft, 0.14 * k); ctx.fill();
+      }
+    } else if (cursorMode === 'halo-ring') {
+      circle(px, py, (38 + 6 * Math.sin(t * 0.002)) * k, null, rgba(a, 0.42 * k), 1.6);
+      circle(px, py, (58 + 4 * Math.cos(t * 0.0016)) * k, null, rgba(soft, 0.2 * k), 1);
+      glow(px, py, 46 * k, a, 0.12 * k);
+    } else if (cursorMode === 'compass-needle') {
+      const ang = Math.atan2(pointer.y - innerHeight / 2, pointer.x - innerWidth / 2);
+      line(px - Math.cos(ang) * 36 * k, py - Math.sin(ang) * 36 * k, px + Math.cos(ang) * 36 * k, py + Math.sin(ang) * 36 * k, rgba(a, 0.5 * k), 2.2);
+      circle(px, py, 16 * k, null, rgba(soft, 0.34 * k), 1.2);
+      circle(px + Math.cos(ang) * 36 * k, py + Math.sin(ang) * 36 * k, 3 * k, rgba(a, 0.8 * k));
+    } else if (cursorMode === 'wave-pulse') {
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        for (let j = 0; j <= 28; j++) {
+          const x = px - 120 * k + j * (240 * k / 28);
+          const y = py + Math.sin(j * 0.4 + t * 0.003 + i * 1.2) * (8 + i * 4) * k + (i - 1.5) * 12 * k;
+          if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = rgba(i % 2 ? a : soft, 0.26 * k); ctx.lineWidth = 1.3; ctx.stroke();
+      }
+    } else if (cursorMode === 'brush-arc') {
+      ctx.beginPath();
+      ctx.arc(px, py, 66 * k, t * 0.001, t * 0.001 + Math.PI * 1.1);
+      ctx.strokeStyle = rgba(a, 0.44 * k); ctx.lineWidth = 3 * k; ctx.stroke();
+      circle(px + Math.cos(t * 0.001 + Math.PI * 1.1) * 66 * k, py + Math.sin(t * 0.001 + Math.PI * 1.1) * 66 * k, 4.5 * k, rgba(soft, 0.72 * k));
+    } else if (cursorMode === 'prism-beam') {
+      const ang = t * 0.0008;
+      for (let i = 0; i < 5; i++) {
+        const off = (i - 2) * 0.12;
+        line(px, py, px + Math.cos(ang + off) * 150 * k, py + Math.sin(ang + off) * 150 * k, rgba(i % 2 ? a : soft, 0.24 * k), 1.3);
+      }
+      glow(px, py, 52 * k, a, 0.15 * k);
+    } else if (cursorMode === 'shadow-echo') {
+      for (let i = 1; i <= 4; i++) {
+        circle(px + i * 5 * k, py + i * 4 * k, (26 + i * 4) * k, null, rgba(soft, (0.22 - i * 0.04) * k), 1.2);
+      }
+      circle(px, py, 8 * k, rgba(a, 0.4 * k));
+    } else if (cursorMode === 'diamond-frame') {
+      const r = 44 * k;
+      poly([[px, py - r], [px + r, py], [px, py + r], [px - r, py]], null, rgba(a, 0.46 * k), 1.5);
+      poly([[px, py - r * 0.55], [px + r * 0.55, py], [px, py + r * 0.55], [px - r * 0.55, py]], rgba(soft, 0.12 * k), rgba(soft, 0.28 * k), 1);
+    } else if (cursorMode === 'node-link') {
+      const pts = [];
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * TAU + t * 0.0006, rr = (34 + (i % 2) * 16) * k;
+        pts.push([px + Math.cos(ang) * rr, py + Math.sin(ang) * rr]);
+      }
+      for (let i = 0; i < pts.length; i++) {
+        const n = pts[(i + 1) % pts.length];
+        line(pts[i][0], pts[i][1], n[0], n[1], rgba(a, 0.22 * k), 1);
+        circle(pts[i][0], pts[i][1], 2.8 * k, rgba(i % 2 ? a : soft, 0.66 * k));
+      }
+      circle(px, py, 7 * k, rgba(a, 0.42 * k));
+    } else if (cursorMode === 'twin-orbit') {
+      const ang = t * 0.0016 * (0.5 + s * 0.5);
+      for (let i = 0; i < 2; i++) {
+        const a2 = ang + i * Math.PI, x = px + Math.cos(a2) * 40 * k, y = py + Math.sin(a2) * 22 * k;
+        glow(x, y, 40 * k, i ? soft : a, 0.18 * k);
+        circle(x, y, 4 * k, rgba(i ? soft : a, 0.7 * k));
+      }
+      circle(px, py, 54 * k, null, rgba(a, 0.14 * k), 1);
+    } else if (cursorMode === 'feather-fan') {
+      for (let i = 0; i < 7; i++) {
+        const ang = -0.7 + i * 0.23 + Math.sin(t * 0.001) * 0.06;
+        line(px, py, px + Math.cos(ang) * 64 * k, py + Math.sin(ang) * 64 * k, rgba(i % 2 ? a : soft, 0.3 * k), 1.2);
+      }
+      glow(px, py, 40 * k, a, 0.12 * k);
+    } else if (cursorMode === 'spark-fan') {
+      for (let i = 0; i < 10; i++) {
+        const ang = (i / 10) * TAU + Math.sin(t * 0.0012) * 0.2, r1 = 16 * k, r2 = (30 + (i % 3) * 14) * k;
+        line(px + Math.cos(ang) * r1, py + Math.sin(ang) * r1, px + Math.cos(ang) * r2, py + Math.sin(ang) * r2, rgba(i % 2 ? a : soft, 0.4 * k), 1.1);
+      }
+    } else if (cursorMode === 'clock-hands') {
+      circle(px, py, 42 * k, null, rgba(soft, 0.22 * k), 1.2);
+      line(px, py, px, py - 26 * k, rgba(a, 0.52 * k), 2);
+      line(px, py, px + Math.cos(t * 0.0012) * 32 * k, py + Math.sin(t * 0.0012) * 32 * k, rgba(a, 0.46 * k), 1.6);
+      circle(px, py, 3 * k, rgba(a, 0.7 * k));
+    } else if (cursorMode === 'pixel-cursor') {
+      const gap = 10 * k, ox = Math.round(px / gap) * gap, oy = Math.round(py / gap) * gap;
+      for (let i = -2; i <= 2; i++) {
+        for (let j = -2; j <= 2; j++) {
+          if (Math.abs(i) + Math.abs(j) > 3) continue;
+          const v = (Math.sin(t * 0.003 + i * 1.7 + j * 2.1) + 1) / 2;
+          ctx.fillStyle = rgba(v > 0.5 ? a : soft, 0.16 + v * 0.22);
+          ctx.fillRect(ox + i * gap - 2 * k, oy + j * gap - 2 * k, 4 * k, 4 * k);
+        }
+      }
+    } else if (cursorMode === 'lissajous') {
+      for (let i = 0; i < 26; i++) {
+        const u = t * 0.0007 + i * 0.09;
+        circle(px + Math.sin(u * 2) * 42 * k, py + Math.sin(u * 3) * 34 * k, 2 * k, rgba(i % 2 ? a : soft, (1 - i / 30) * 0.44 * k));
+      }
+    } else if (cursorMode === 'beam-cross') {
+      line(px - 60 * k, py, px + 60 * k, py, rgba(a, 0.34 * k), 1.4);
+      line(px, py - 60 * k, px, py + 60 * k, rgba(soft, 0.34 * k), 1.4);
+      line(px - 42 * k, py - 42 * k, px + 42 * k, py + 42 * k, rgba(a, 0.2 * k), 1);
+      glow(px, py, 48 * k, a, 0.14 * k);
+    } else if (cursorMode === 'cascade-dots') {
+      for (let i = 0; i < 8; i++) {
+        const u = ((t * 0.001 + i * 0.09) % 1);
+        circle(px + (i - 3.5) * 13 * k, py - 44 * k + u * 88 * k, 2.4 * k, rgba(i % 2 ? a : soft, (1 - u) * 0.55 * k));
+      }
+    } else if (cursorMode === 'spiral-dust') {
+      for (let i = 0; i < 20; i++) {
+        const ang = i * 0.55 + t * 0.001, r = (6 + i * 2.8) * k;
+        circle(px + Math.cos(ang) * r, py + Math.sin(ang) * r, 1.6 * k, rgba(i % 2 ? a : soft, (1 - i / 22) * 0.42 * k));
+      }
+    } else if (cursorMode === 'static-burst') {
+      for (let i = 0; i < 16; i++) {
+        const ang = i * 2.399 + t * 0.0012, r = (12 + ((i * 37 + t * 0.02) % 44)) * k;
+        circle(px + Math.cos(ang) * r, py + Math.sin(ang) * r, 1.2 * k, rgba(a, 0.34 * k));
+      }
+      glow(px, py, 40 * k, a, 0.1 * k);
+    } else if (cursorMode === 'ember-fan') {
+      for (let i = 0; i < 9; i++) {
+        const ang = -0.8 + i * 0.2 + Math.sin(t * 0.001 + i) * 0.05;
+        const r = (22 + ((t * 0.04 + i * 13) % 38)) * k;
+        circle(px + Math.cos(ang) * r, py + Math.sin(ang) * r, (2.4 - i * 0.12) * k, rgba(i % 2 ? a : soft, 0.36 * k));
+      }
+    } else if (cursorMode === 'bar-meter') {
+      for (let i = 0; i < 7; i++) {
+        const hgt = (10 + 26 * Math.abs(Math.sin(t * 0.002 + i * 0.7))) * k;
+        ctx.fillStyle = rgba(i % 2 ? a : soft, 0.32 * k);
+        ctx.fillRect(px - 48 * k + i * 14 * k, py - hgt / 2, 8 * k, hgt);
+      }
+    } else if (cursorMode === 'crescent-sheen') {
+      ctx.beginPath();
+      ctx.arc(px, py, 44 * k, t * 0.001, t * 0.001 + Math.PI * 1.4);
+      ctx.arc(px + 12 * k, py - 8 * k, 36 * k, t * 0.001 + Math.PI * 1.4, t * 0.001, true);
+      ctx.closePath();
+      ctx.fillStyle = rgba(a, 0.16 * k); ctx.fill();
+      circle(px, py, 50 * k, null, rgba(soft, 0.16 * k), 1);
+    } else if (cursorMode === 'radar-sweep') {
+      const ang = t * 0.0022;
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.arc(px, py, 66 * k, ang, ang + 0.5); ctx.closePath();
+      ctx.fillStyle = rgba(a, 0.14 * k); ctx.fill();
+      circle(px, py, 66 * k, null, rgba(soft, 0.2 * k), 1);
+      circle(px + Math.cos(ang) * 44 * k, py + Math.sin(ang) * 44 * k, 3 * k, rgba(a, 0.72 * k));
+    } else if (cursorMode === 'fold-ribbon') {
+      for (let i = 0; i < 3; i++) {
+        const off = (i - 1) * 20 * k;
+        ctx.beginPath();
+        ctx.moveTo(px - 56 * k, py + off);
+        ctx.quadraticCurveTo(px, py + off - 24 * k, px + 56 * k, py + off);
+        ctx.strokeStyle = rgba(i % 2 ? a : soft, 0.3 * k); ctx.lineWidth = 2 * k; ctx.stroke();
+      }
+    } else if (cursorMode === 'lens-prism') {
+      const cols = [a, soft, mix(a, { r: 120, g: 220, b: 255 }, 0.5)];
+      for (let i = 0; i < 3; i++) {
+        circle(px, py, (46 + i * 8) * k, null, rgba(cols[i], 0.28 * k), 1.4);
+      }
+      line(px - 70 * k, py, px + 70 * k, py, rgba(soft, 0.22 * k), 1);
+    } else if (cursorMode === 'constellation-pin') {
+      const pts = [];
+      for (let i = 0; i < 7; i++) {
+        const ang = i * 1.1 + t * 0.0005, r = (20 + (i % 3) * 15) * k;
+        pts.push([px + Math.cos(ang) * r, py + Math.sin(ang) * r]);
+      }
+      for (let i = 0; i < pts.length - 1; i++) line(pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1], rgba(a, 0.22 * k), 1);
+      for (const pt of pts) circle(pt[0], pt[1], 2.4 * k, rgba(a, 0.6 * k));
+    } else if (cursorMode === 'hex-cell') {
+      const r = 24 * k;
+      for (let ring = 0; ring < 2; ring++) {
+        for (let i = 0; i < 6; i++) {
+          const ang = i * (TAU / 6) + ring * Math.PI / 6 + t * 0.0004;
+          const cx2 = px + Math.cos(ang) * (ring + 1) * 26 * k, cy2 = py + Math.sin(ang) * (ring + 1) * 26 * k;
+          ctx.beginPath();
+          for (let j = 0; j < 6; j++) {
+            const a2 = j * (TAU / 6);
+            const hx = cx2 + Math.cos(a2) * r * 0.46, hy = cy2 + Math.sin(a2) * r * 0.46;
+            if (j === 0) ctx.moveTo(hx, hy); else ctx.lineTo(hx, hy);
+          }
+          ctx.closePath();
+          ctx.strokeStyle = rgba(ring ? soft : a, 0.2 * k); ctx.lineWidth = 1; ctx.stroke();
+        }
+      }
+      circle(px, py, 4 * k, rgba(a, 0.6 * k));
+    } else if (cursorMode === 'drip-trail') {
+      for (let i = 0; i < 8; i++) {
+        const u = ((t * 0.0008 + i * 0.13) % 1);
+        circle(px + Math.sin(i * 2.3) * 12 * k, py + u * 64 * k, (3.2 - u * 2.2) * k, rgba(i % 2 ? a : soft, (1 - u) * 0.44 * k));
+      }
+      glow(px, py, 34 * k, a, 0.12 * k);
     }
     ctx.restore();
   }

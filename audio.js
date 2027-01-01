@@ -1,6 +1,6 @@
-// Quote Me v9 procedural audio engine (zero assets).
+// Quote Me v9.2 procedural audio engine (zero assets).
 // Every quote carries its own theme.audio: { profile, pitchHz, filterCutoff, decayMs, texture }.
-// 16 quote profiles resolve to distinct timbre recipes; no shared cue map.
+// 48 quote profiles resolve to distinct timbre recipes; no shared cue map.
 (function () {
   'use strict';
 
@@ -26,7 +26,7 @@
     return id;
   }
 
-  // ---------- 16 per-quote timbre recipes ----------
+  // ---------- 48 per-quote timbre recipes ----------
   // partials: [ratio, gain, offsetSec]; body: gain; attack: sec; noise: 0..1; filter: biquad type
   const RECIPES = {
     'warm-bell':      { partials: [[1, 0.11, 0], [2.01, 0.055, 0.02], [2.76, 0.026, 0.05]], dur: 1.0, attack: 0.03, noise: 0.02, filter: 'lowpass' },
@@ -44,7 +44,39 @@
     'metallic-ping':  { partials: [[1, 0.075, 0], [2.76, 0.035, 0], [5.4, 0.015, 0.01]], dur: 0.65, attack: 0.003, noise: 0.03, filter: 'bandpass' },
     'breath-noise':   { partials: [[1, 0.03, 0]], dur: 0.85, attack: 0.14, noise: 0.22, filter: 'bandpass' },
     'crystal-spark':  { partials: [[1, 0.07, 0], [2.5, 0.035, 0.01], [4.1, 0.02, 0.02], [5.9, 0.01, 0.035]], dur: 0.62, attack: 0.004, noise: 0.02, filter: 'highpass' },
-    'cold-glass':     { partials: [[1, 0.08, 0], [2.0, 0.038, 0.02], [3.01, 0.02, 0.04]], dur: 0.78, attack: 0.012, noise: 0.03, filter: 'bandpass' }
+    'cold-glass':     { partials: [[1, 0.08, 0], [2.0, 0.038, 0.02], [3.01, 0.02, 0.04]], dur: 0.78, attack: 0.012, noise: 0.03, filter: 'bandpass' },
+    'amber-bell':     { partials: [[1, 0.1, 0], [1.98, 0.048, 0.018], [2.94, 0.024, 0.045], [4.2, 0.01, 0.07]], dur: 0.88, attack: 0.016, noise: 0.015, filter: 'lowpass' },
+    'frost-drop':     { partials: [[1, 0.082, 0], [2.62, 0.042, 0.012], [4.35, 0.019, 0.028]], dur: 0.68, attack: 0.006, noise: 0.05, filter: 'highpass' },
+    'solar-chime':    { partials: [[1, 0.09, 0], [2.05, 0.05, 0.008], [3.2, 0.025, 0.017], [4.8, 0.014, 0.026], [5.7, 0.007, 0.04]], dur: 0.82, attack: 0.004, noise: 0.01, filter: 'bandpass' },
+    'anvil-toll':     { partials: [[0.8, 0.095, 0], [1.32, 0.058, 0.005], [1.94, 0.038, 0.013], [2.77, 0.021, 0.024], [3.6, 0.012, 0.034]], dur: 1.18, attack: 0.01, noise: 0.07, filter: 'lowpass' },
+    'velvet-glow':    { partials: [[1, 0.075, 0], [1.33, 0.04, 0.05], [1.75, 0.024, 0.1], [2.25, 0.014, 0.16]], dur: 1.12, attack: 0.2, noise: 0.018, filter: 'lowpass' },
+    'night-drone':    { partials: [[0.42, 0.07, 0], [0.84, 0.058, 0.03], [1.26, 0.03, 0.09], [1.68, 0.018, 0.14]], dur: 1.42, attack: 0.26, noise: 0.035, filter: 'lowpass' },
+    'silk-rise':      { partials: [[1, 0.068, 0], [1.19, 0.042, 0.045], [1.62, 0.028, 0.1], [2.02, 0.016, 0.15]], dur: 1.08, attack: 0.18, noise: 0.012, filter: 'lowpass' },
+    'granite-rub':    { partials: [[1, 0.06, 0], [1.02, 0.048, 0.004], [0.61, 0.042, 0.018], [2.4, 0.016, 0.03]], dur: 0.94, attack: 0.055, noise: 0.155, filter: 'lowpass' },
+    'oak-tap':        { partials: [[1, 0.095, 0], [2.14, 0.036, 0.002], [0.52, 0.042, 0.008], [3.3, 0.015, 0.014]], dur: 0.58, attack: 0.004, noise: 0.075, filter: 'bandpass' },
+    'leaf-rustle':    { partials: [[1, 0.042, 0], [1.42, 0.024, 0.025], [2.17, 0.012, 0.05]], dur: 0.72, attack: 0.035, noise: 0.2, filter: 'highpass' },
+    'hollow-reed':    { partials: [[1, 0.058, 0], [1.16, 0.032, 0.06], [2.32, 0.019, 0.12]], dur: 1.02, attack: 0.11, noise: 0.115, filter: 'bandpass' },
+    'pulse-tube':     { partials: [[1, 0.064, 0], [1.52, 0.036, 0.018], [2.04, 0.024, 0.035], [3.08, 0.012, 0.052]], dur: 0.74, attack: 0.006, noise: 0.025, filter: 'lowpass' },
+    'silver-ping':    { partials: [[1, 0.08, 0], [2.89, 0.04, 0.004], [4.64, 0.02, 0.011], [6.2, 0.009, 0.022]], dur: 0.66, attack: 0.003, noise: 0.022, filter: 'bandpass' },
+    'hush-breath':    { partials: [[1, 0.028, 0], [1.5, 0.014, 0.05], [2.0, 0.007, 0.09]], dur: 0.96, attack: 0.16, noise: 0.24, filter: 'bandpass' },
+    'spark-crystal':  { partials: [[1, 0.068, 0], [2.37, 0.034, 0.008], [3.84, 0.02, 0.017], [5.16, 0.012, 0.027], [6.6, 0.006, 0.036]], dur: 0.64, attack: 0.003, noise: 0.018, filter: 'highpass' },
+    'ice-glass':      { partials: [[1, 0.078, 0], [1.86, 0.04, 0.015], [2.92, 0.022, 0.032], [4.1, 0.012, 0.048]], dur: 0.84, attack: 0.01, noise: 0.035, filter: 'highpass' },
+    'clay-drum':      { partials: [[0.72, 0.092, 0], [1.44, 0.034, 0.006], [2.16, 0.016, 0.016], [0.36, 0.028, 0.02]], dur: 0.7, attack: 0.008, noise: 0.065, filter: 'lowpass' },
+    'brass-hum':      { partials: [[1, 0.062, 0], [1.26, 0.038, 0.035], [1.89, 0.025, 0.08], [2.52, 0.014, 0.12]], dur: 1.16, attack: 0.14, noise: 0.03, filter: 'bandpass' },
+    'reed-flute':     { partials: [[1, 0.06, 0], [2.0, 0.028, 0.04], [3.0, 0.013, 0.085], [4.02, 0.006, 0.13]], dur: 1.06, attack: 0.1, noise: 0.08, filter: 'bandpass' },
+    'paper-fold':     { partials: [[1, 0.038, 0], [1.61, 0.022, 0.022], [2.43, 0.011, 0.047]], dur: 0.62, attack: 0.028, noise: 0.16, filter: 'highpass' },
+    'neon-hum':       { partials: [[1, 0.055, 0], [1.49, 0.032, 0.024], [2.02, 0.018, 0.048], [2.98, 0.009, 0.072]], dur: 0.92, attack: 0.02, noise: 0.028, filter: 'lowpass' },
+    'iron-scrape':    { partials: [[1, 0.062, 0], [1.04, 0.044, 0.007], [1.9, 0.024, 0.022], [2.76, 0.014, 0.04]], dur: 0.86, attack: 0.018, noise: 0.14, filter: 'bandpass' },
+    'glass-shard':    { partials: [[1, 0.074, 0], [2.55, 0.038, 0.006], [3.75, 0.02, 0.014], [5.05, 0.011, 0.024], [6.4, 0.005, 0.034]], dur: 0.79, attack: 0.003, noise: 0.045, filter: 'highpass' },
+    'crystal-mist':   { partials: [[1, 0.066, 0], [2.08, 0.035, 0.02], [3.46, 0.02, 0.045], [4.9, 0.009, 0.075]], dur: 1.1, attack: 0.07, noise: 0.06, filter: 'highpass' },
+    'bronze-ring':    { partials: [[1, 0.088, 0], [1.58, 0.052, 0.004], [2.41, 0.03, 0.012], [3.36, 0.016, 0.024], [4.5, 0.008, 0.036]], dur: 1.14, attack: 0.012, noise: 0.042, filter: 'bandpass' },
+    'marble-hum':     { partials: [[1, 0.058, 0], [1.5, 0.03, 0.06], [2.17, 0.018, 0.12], [2.9, 0.009, 0.18]], dur: 1.22, attack: 0.17, noise: 0.026, filter: 'lowpass' },
+    'sand-shift':     { partials: [[1, 0.04, 0], [1.37, 0.024, 0.03], [2.06, 0.013, 0.065]], dur: 0.9, attack: 0.07, noise: 0.19, filter: 'bandpass' },
+    'wire-pluck':     { partials: [[1, 0.086, 0], [2.02, 0.036, 0.006], [3.07, 0.019, 0.015], [4.15, 0.009, 0.026]], dur: 0.6, attack: 0.004, noise: 0.03, filter: 'bandpass' },
+    'wood-chime':     { partials: [[1, 0.08, 0], [2.42, 0.038, 0.01], [3.62, 0.02, 0.022], [5.1, 0.009, 0.036]], dur: 0.72, attack: 0.006, noise: 0.035, filter: 'lowpass' },
+    'air-kiss':       { partials: [[1, 0.034, 0], [2.0, 0.016, 0.055], [3.0, 0.008, 0.1]], dur: 0.8, attack: 0.09, noise: 0.21, filter: 'highpass' },
+    'stone-click':    { partials: [[1, 0.088, 0], [1.27, 0.04, 0.003], [2.7, 0.02, 0.009], [0.63, 0.03, 0.015]], dur: 0.57, attack: 0.002, noise: 0.085, filter: 'bandpass' },
+    'tide-hum':       { partials: [[0.66, 0.068, 0], [0.99, 0.05, 0.03], [1.32, 0.028, 0.075], [1.98, 0.015, 0.13]], dur: 1.34, attack: 0.21, noise: 0.07, filter: 'lowpass' }
   };
 
   function resolveAudio(q) {
